@@ -30,7 +30,7 @@ Facts marked **(verified)** were checked against the published `eslint@10` packa
   `languageOptions.globals`.
 - **Built-in `env`** (`es2024`, `browser`) → `languageOptions.ecmaVersion` plus the `globals`
   npm package.
-- **`"eslint:recommended"`** → `js.configs.recommended` from the `@eslint/js` package.
+- **`"eslint:recommended"`** string is removed. (We'll list the rules ourselves. See §5.)
 - **Default `ecmaVersion`: 5 → `"latest"`.** We rely on the old default implicitly.
 - **Default `sourceType` for `.js`: `script` → `module`.**
 - **Rule context API:** `context.getSourceCode()`, `getFilename()`, `getScope()` and
@@ -44,7 +44,22 @@ Facts marked **(verified)** were checked against the published `eslint@10` packa
   `no-new-object` still exist but are deprecated **(verified)**. `no-new-object` →
   `no-object-constructor`.
 
-The two default changes are the most dangerous items. Nothing in `exports.js` sets
+- **`recommended` is a different rule set (verified).** Added since 8.57:
+  `no-constant-binary-expression`, `no-empty-static-block`, `no-new-native-nonconstructor`,
+  `no-unassigned-vars`, `no-unused-private-class-members`, `no-useless-assignment`,
+  `preserve-caught-error`. Dropped: `no-extra-semi`, `no-inner-declarations`,
+  `no-mixed-spaces-and-tabs`, `no-new-symbol`. All of the dropped rules still exist in 10.
+- **Default options changed (verified)** for rules we enable without options:
+  - `no-constant-condition`: `checkLoops` was `true`, now `"allExceptWhileTrue"`
+  - `no-useless-computed-key`: `enforceForClassMembers` was `false`, now `true`
+  - `no-shadow-restricted-names`: now also reports `globalThis` (`reportGlobalThis: true`)
+  - `no-unused-vars` `caughtErrors` changed too, but we already set it everywhere.
+- **Unused `eslint-disable` directives are reported as warnings by default (verified).** 8.x
+  ignores them. `snLint` itself inserts such directives, so users would see warnings about code
+  that they didn't write.
+- **`/* eslint-env */` comments are a fatal error (verified).** 8.x honors them.
+
+The `ecmaVersion` and `sourceType` default changes are the most dangerous items. Nothing in `exports.js` sets
 `ecmaVersion` for `global`/`scoped-es5` alts. Their ES5 parsing comes only from the eslintrc
 default. Under flat config, ES5 scripts would silently parse as ES-latest modules. That would
 hide exactly the errors this tool exists to catch, and `strict: never` and module semantics would
@@ -133,7 +148,13 @@ matching entries win, just like `overrides`. Changes:
    `configs.servicenow.settings`. That also lets us drop the joi validation and the `joi`
    dependency.
 2. **First entries (rebuilding the old implicit defaults):**
-   - `js.configs.recommended` (new dependency `@eslint/js`).
+   - The ESLint 8.57 `eslint:recommended` rules, listed explicitly in our own file, **not**
+     `js.configs.recommended`, whose rule set differs (§2). Adopt newer rules on purpose, later.
+   - Explicit options for the rules whose defaults changed (§2):
+     `"no-constant-condition": ["error", {checkLoops: "all"}]`,
+     `"no-useless-computed-key": ["error", {enforceForClassMembers: false}]`,
+     `"no-shadow-restricted-names": ["error", {reportGlobalThis: false}]`.
+   - `linterOptions: { reportUnusedDisableDirectives: "off" }`.
    - `{ files: ["**/*.js"], plugins: {"@admc.com/sn": plugin}, languageOptions: { ecmaVersion:
      5, sourceType: "script", globals: {} }, settings: {ootbTables}, rules: {...current base
      rules} }`.
@@ -159,6 +180,10 @@ matching entries win, just like `overrides`. Changes:
 8. **Globs:** flat config matches `files` with minimatch. Our patterns use extglob (`@(a|b)`),
    which minimatch supports by default. Expected to work, but the snapshot harness (§7) is what
    proves it.
+
+10. **`/* eslint-env X */` comments in scriptlets:** have `snLint` detect them and abort with a
+    message saying to use `/* global a, b */` or `languageOptions.globals` instead, since
+    ESLint's own error doesn't say what to do. Cover this in the migration doc.
 
 ## 6. Rule source changes (`rules/`)
 
@@ -230,7 +255,7 @@ Fix these after the 8.x snapshot so the snapshot diff explains each change:
 - `version` → `4.0.0`
 - `peerDependencies.eslint` → `^10.0.0`; `devDependencies.eslint` → `^10.17.0`
 - Add `engines.node`: `^20.19.0 || ^22.13.0 || >=24`
-- Add dependencies: `@eslint/js`, `globals`, `yargs`
+- Add dependencies: `globals`, `yargs`
 - Remove: `joi`, and possibly `requireindex` (replace with `fs.readdirSync` over `rules/`)
 
 ## 12. Docs
