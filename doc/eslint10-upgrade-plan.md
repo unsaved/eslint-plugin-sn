@@ -59,8 +59,8 @@ Facts marked **(verified)** were checked against the published `eslint@10` packa
   that they didn't write.
 - **`/* eslint-env */` comments are a fatal error (verified).** 8.x honors them.
 
-The `ecmaVersion` and `sourceType` default changes are the most dangerous items. Nothing in `exports.js` sets
-`ecmaVersion` for `global`/`scoped-es5` alts. Their ES5 parsing comes only from the eslintrc
+The `ecmaVersion` and `sourceType` default changes are the most dangerous items. Nothing in
+`exports.js` sets `ecmaVersion` for `global`/`scoped-es5` alts. Their ES5 parsing comes only from the eslintrc
 default. Under flat config, ES5 scripts would silently parse as ES-latest modules. That would
 hide exactly the errors this tool exists to catch, and `strict: never` and module semantics would
 change results.
@@ -180,10 +180,9 @@ matching entries win, just like `overrides`. Changes:
 8. **Globs:** flat config matches `files` with minimatch. Our patterns use extglob (`@(a|b)`),
    which minimatch supports by default. Expected to work, but the snapshot harness (§7) is what
    proves it.
-
-10. **`/* eslint-env X */` comments in scriptlets:** have `snLint` detect them and abort with a
-    message saying to use `/* global a, b */` or `languageOptions.globals` instead, since
-    ESLint's own error doesn't say what to do. Cover this in the migration doc.
+9. **`/* eslint-env X */` comments in scriptlets:** have `snLint` detect them and abort with a
+   message saying to use `/* global a, b */` or `languageOptions.globals` instead, since
+   ESLint's own error doesn't say what to do. Cover this in the migration doc.
 
 ## 6. Rule source changes (`rules/`)
 
@@ -194,6 +193,8 @@ ship as a 3.x release before the major upgrade.
   no-boilerplate, no-useless-rtrn, onchange-isloading-check, single-fn.
 - `context.getFilename()` → `context.filename`: invalid-table-alt.
 - `context.getScope()` → `context.sourceCode.getScope(node)`: sn-workaround-iife.
+- `context.getAncestors()` → `context.sourceCode.getAncestors(node)`: sn-workaround-iife
+  (called as `ctx.getAncestors()`, in `hasFnAncestor`, which must be passed the node).
 - `context.parserOptions.ecmaVersion` → `context.languageOptions.ecmaVersion`: supports-let.
   Flat config normalizes `"latest"` to a year number. Keep a fallback to `parserOptions` while
   still on 8.x.
@@ -216,6 +217,23 @@ than by reading code.
    (ruleId, line, severity) on 8.x and compare on 10.x.
 3. **Pre-existing mocha rule tests** (§9) must pass.
 
+**Implementation notes (nothing is built yet):**
+
+- Put the harness in `test/baseline/` and the baselines in `test/snapshots/`. Exclude both in
+  `.npmignore`, and exclude the corpus in `.eslintignore`.
+- Add `npm run baseline`, which compares to the snapshots and exits 1 if anything differs, and
+  `npm run baseline:update`, which rewrites them. Once the 8.x baselines are committed, update
+  them only to record an intended change, and review the snapshot diff.
+- Have generic corpus files that are linted as every table/alt, plus special ones for specific
+  tables.
+- Include a fixture covering `-local` globals files, `tableSpecifics-local.json`, custom tables
+  and user overrides. It will need a `sneslint.config.json` equivalent in phase 3.
+- Isolate the creation of the ESLint instance in one function, so that only it needs porting to 10.
+- Record effective rule options and `linterOptions`, and include an `eslint-env` sample, so that
+  the default changes in §2 are detected.
+- Expect ESLint 10 to list default options that 8.x doesn't. Those show up as config differences
+  with no effect on results.
+
 ## 8. Pre-existing bugs found during review
 
 Fix these after the 8.x snapshot so the snapshot diff explains each change:
@@ -223,7 +241,14 @@ Fix these after the 8.x snapshot so the snapshot diff explains each change:
 - `exports.js:336`: `"**/@(sys_web_service|sys_ws_operation/*/*.js"` is missing `)`. The entry
   probably never matches, so `request`/`response` are not exempt from `no-unused-vars` there.
 - `exports.js:178`: `scoped_@(es5|es12)` should be `scoped-@(es5|es12)`. This
-  `no-log-scoped: off` entry for UI actions never matches.
+  `no-log-scoped: off` entry for UI actions never matches. **Fixing only the glob has no
+  effect**, because `no-log-scoped` is enabled just for global alts. A trial snapshot showed that the
+  scoped UI action alts have `no-log-global` on, and the global ones have `no-log-scoped` on. The
+  "off" rules in this entry and the preceding one look swapped. See §14.
+- `npm test` fails on Node 26, because mocha 10's nested `yargs` 16 can't be loaded there. It works
+  on Node 24. Upgrade mocha.
+- `npm run lint` runs `eslint` with no file parameters, which checks nothing in 8.x. In ESLint 9+
+  that means the whole directory.
 - `yargs` is used by `snLint.js` but isn't declared in `package.json`. It only resolves through
   `@admc.com/apputil`. Add it as an explicit dependency.
 
@@ -243,8 +268,8 @@ Fix these after the 8.x snapshot so the snapshot diff explains each change:
 ## 10. This repo's own lint setup
 
 - Replace `.eslintrc.json` and `.eslintignore` with `eslint.config.mjs`, with `ignores` set to
-  `local/*` and `resources/sys_script_validator/*`. `npm run lint` (`eslint`) then works
-  unchanged.
+  `local/*`, `resources/sys_script_validator/*` and `test/baseline/corpus/*`. `npm run lint`
+  (`eslint`) then really does check the whole project (§8).
 - The formatting rules (`semi`, `comma-spacing`, `max-len`, ...) still exist in 10 but are
   deprecated. Keep them for now. Moving them to `@stylistic/eslint-plugin` is a separate,
   optional step (this also applies to `semi`, `no-mixed-spaces-and-tabs` and others in the
@@ -273,7 +298,7 @@ Fix these after the 8.x snapshot so the snapshot diff explains each change:
 
 | Phase | Content | Ships as |
 |---|---|---|
-| 0 | Snapshot harness and corpus (§7) on 8.x; commit the baselines | — |
+| 0 | Snapshot harness and corpus (§7) on 8.x; commit the baselines. | — |
 | 1 | Rule API modernization (§6), still on 8.57 | 3.21.x |
 | 2 | ESLint 10; flat `exports.js` (§5); RuleTester (§9); own lint config (§10) | — |
 | 3 | In-process `snLint` (§3); new user config, validation and `--migrate-rc` (§4) | — |
@@ -296,3 +321,7 @@ plugins without trouble.
    `@admc.com/eslint-plugin-sn` and spreads `configs.servicenow`. They'd need the plugin
    installed locally, the normal flat-config practice.
 5. **ESM conversion:** in 4.0 or deferred to phase 5?
+6. **UI action logging (§8):** for the combined client/server alts such as `iso_global` and
+   `noniso_scoped-es5`, which logging calls should be allowed? Today global ones reject
+   `gs.info` etc. and scoped ones reject `gs.log` etc., despite the "Allow multiple forms of
+   logging" comments.
