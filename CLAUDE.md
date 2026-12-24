@@ -51,9 +51,9 @@ node snLint.js -g
   generate per-table IIFE globals dynamically.
 - **`snLint.js`** — the CLI binary. Accepts SN scriptlet files or directories, preprocesses the
   code to make ES5-era SN patterns (bare functions, arrow expressions, `const`) parseable by
-  ESLint, constructs a pseudo-path like `tablename/alt/basename.js`, then pipes the code to
-  `eslint --stdin`. Does NOT use `.eslintrc.*`; requires `sneslintrc.json` in the working
-  directory.
+  ESLint, constructs a pseudo-path like `tablename/alt/basename.js`, then lints the
+  code in-process with ESLint's `ESLint` class (`lib/LintEngine.js`). Does NOT use `.eslintrc.*`;
+  requires `sneslintrc.json` in the working directory.
 
 ### File path conventions (pseudo-paths)
 

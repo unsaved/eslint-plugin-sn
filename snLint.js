@@ -7,6 +7,8 @@ const { AppErr, mkAppThrowableHandler, getAppVersion, isPlainObject } =
 const { z } = require("zod");
 const joi = require("joi");
 const strip = require("strip-comments");
+const LintEngine = require("./lib/LintEngine");
+const { parsePassThru, PassThruError } = require("./lib/parsePassThru");
 
 const RCFILE = "sneslintrc.json";
 const NO_PREPROCESS_FILES = [  // In addition to *.client_script
@@ -20,7 +22,6 @@ const NO_PREPROCESS_FILES = [  // In addition to *.client_script
 ];
 const fs = require("fs");
 const path = require("path");
-const childProcess = require("child_process");
 
 const yargs = require("yargs")(process.argv.slice(2)).
   fail((msg, err, yargs) => {
@@ -39,21 +40,20 @@ $0 [-cdHIqrv] -p [-t sntbl] [-a scopealt] [-L '(-...)'] label/path.js < ...
   OR     $0 -h|-s|-g
 
 The most important differences from invoking 'eslint' directly are:
-    1. Internally we use -c and --no-eslintrc, so that only config file
-       './sneslintrc.json' is honored.  NOT '.eslintrc.*'!
+    1. Only config file './sneslintrc.json' is honored.  NOT '.eslintrc.*',
+       'eslint.config.*' or '.eslintignore'!
        You must have this file in place.
        You can generate it with the -s switch.  No cascading RC files.
-    2. Internally we use --stdin and we generate a pseudo input file path,
+    2. We generate a pseudo input file path,
        so if you use overrides in './sneslintrc.json', you must match against
        pseudo-paths of format 'TABLENAME/BASENAME.js' or
        'TABLENAME/ALTSCOPE/BASENAME.js'.  Example: "sys_script/global/sane.js"
-       Use -d switch for ESLint to display the pseudo path that it uses.
-    3. Since we pipe input, you can't use any fix or caching features.
+       Use -d switch to display the pseudo path.
+    3. You can't use any fix or caching features.
 
-Most -eslint-switches related to config files, fixing, file selection or
-caching will probably break things.  Safe to use for things like config setting
-overrides, 'Handling warnings', 'Output', 'Inline...comments', 'Miscellaneous'
-(headings from 'eslint --help' description).
+With -L you can use only these ESLint switches:  --rule, -f or --format (with
+stylish or html), --max-warnings, --no-inline-config,
+--report-unused-disable-directives.
 
 Since you can specify at most one scopealt with -a switch, all input files must
 have the same scopealt (or none).  Similarly for target table with -t switch
@@ -135,17 +135,16 @@ Quote, parenthesize, and comma-delimit all the Lint args like so:  `
 const yargsDict = yargs.argv;
 const progName = yargsDict.$0.replace(/^.*[\\/]/, "");  // eslint-disable-line no-unused-vars
 
-if (!yargsDict.d) console.debug = () => {};
+// Never write debug messages to stdout, because that is for reports
+console.debug = yargsDict.d ? console.error : () => {};
 if (yargsDict.q) console.debug = console.log = console.info = () => {};
 
-let passThruArgs;
+let engine;
 let errorCount = 0;
 let warnCount = 0;
 let lineCount = 0;
 let fileFailureCount = 0;
 let allTables;
-// From https://stackoverflow.com/questions/3446170/escape-string-for-use-in-javascript-regex
-const escapedCwd = (process.cwd() + path.sep).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const ALLOW_DEFINE_CMT = "/* eslint-disable-line no-redeclare, no-unused-vars, max-len */";
 const RAWFN_TEST_PAT = /^function {0,2}[(]/; // MCE editor allows no whitespace variants or comments
 const RAWFN_SUB_PAT = /function {0,2}[(]/;  // ditto
@@ -191,15 +190,14 @@ const transformCodeForESLint = str => {
 };
 
 /**
- * Returns the number of rule errors for specified script,
+ * Resolves to the number of rule errors for specified script,
  * or number of rule errors and warnings if strict (r) mode set
  */
-function lintFile(file, table, alt, readStdin=false) {
+async function lintFile(file, table, alt, readStdin=false) {
     /* eslint-disable prefer-rest-params */
     z.tuple([z.string(), z.string(), z.string().optional(),
       z.boolean().optional()]).parse([...arguments]);
     /* eslint-enable prefer-rest-params */
-    let stdout, thisErrorCount = 0, thisWarnCount = 0;
     console.debug(`file (${file}) table (${table}) alt (${alt})`);
     let baseName = path.basename(file);
     if (table === "sa_pattern") {
@@ -212,8 +210,6 @@ function lintFile(file, table, alt, readStdin=false) {
     // objName is for custom interrogation of scriptlet to support special handling for
     // class or function definitions:
     const objName = baseName.replace(/[.][^.]+$/, "").replace(/^.+[.]/, "");
-    const eslintArgs = passThruArgs ? passThruArgs.slice() : [];
-    if (process.stdout.isTTY) eslintArgs.unshift("--color");
     let content = fs.readFileSync(readStdin ? 0 : file, "utf8");
     if (!(table in allTables)) throw new AppErr(`Unsupported table: ${table}`);
     if (alt === undefined) alt = allTables[table][0];
@@ -335,20 +331,6 @@ function lintFile(file, table, alt, readStdin=false) {
         }
     }
     /* eslint-enable prefer-template */
-    eslintArgs.splice(0, 0,
-        path.join(require.resolve("eslint"), "../../bin/eslint.js"),
-        "-c",
-        "sneslintrc.json",
-        "--no-eslintrc",
-        "--resolve-plugins-relative-to", path.join(__dirname, ".."),  // reqd for global installs
-        "--exit-on-fatal-error",
-        "--stdin",
-        "--stdin-filename",
-        pseudoPath,
-    );
-    if (yargsDict.H) eslintArgs.splice(1, 0, "-f", "html");
-    if (yargsDict.r) eslintArgs.splice(1, 0, "--max-warnings", "0");
-    console.debug('eslint invocation args', eslintArgs);
     const preppedContent =
       ["noniso", "iso", "scoped-es12", "global-es12"].includes(alt) ||
       alt.includes("es12") && baseName.endsWith("-condition.js") ||
@@ -358,55 +340,29 @@ function lintFile(file, table, alt, readStdin=false) {
     if (process.env.SN_LINT_DUMPCODE) console.warn("Submitting code (between angle brackets):\n<"
           + preppedContent + ">");
     /* eslint-enable prefer-template */
-    const pObj = childProcess.spawnSync(process.execPath, eslintArgs, {
-        input: preppedContent,
-    });
-    process.stderr.write(pObj.stderr.toString("utf8"));
-    if (yargsDict.H) {
-        /* eslint-disable prefer-template */
-        if ("".replaceAll === undefined) {
-            // Workaround for old node.js
-            stdout = pObj.stdout.toString("utf8");
-            while (stdout.includes("[+] " + process.cwd() + path.sep, "[+] "))
-                stdout = stdout.replace("[+] " + process.cwd() + path.sep, "[+] ");
-        } else {
-            stdout = pObj.stdout.toString("utf8").
-              replaceAll("[+] " + process.cwd() + path.sep, "[+] ");
-        }
-        /* eslint-enable prefer-template */
-    } else {
-        stdout = pObj.stdout.toString("utf8").  // eslint-disable-next-line prefer-template
-          replace(new RegExp("(\u001b...|\\n)" + escapedCwd, "g"), "$1");
+    const { result, isRejected } = await engine.lint(preppedContent, pseudoPath);
+    if (isRejected) fileFailureCount++;
+    errorCount += result.errorCount;
+    warnCount += result.warningCount;
+    if (!yargsDict.I) {
+        let report = await engine.report(result);
+        if (table === "sa_pattern" && result.messages.length > 0)
+            report = addGeneratedCode(report, content);
+        process.stdout.write(report);
     }
-    if (pObj.status !== 0) fileFailureCount++;
-    if (stdout.includes("Using globalsDir '"))
-        // This is the only debug message output by the parser.
-        stdout = stdout.replace(/^Using globalsDir '.*\r?\n/, "");
-    if (stdout && (pObj.status !== 0 || !stdout.includes("<span>0 problems</span>"))) {
-        const probMatches = /\d problem.*[(](\d+) errors?, (\d+) warning/.exec(stdout);
-        if (!probMatches)
-            throw new Error(`We couldn't find problem counts in the output: ${stdout}`);
-        thisErrorCount += parseInt(probMatches[1]);
-        thisWarnCount += parseInt(probMatches[2]);
-        errorCount += thisErrorCount;
-        warnCount += thisWarnCount;
-        if (!yargsDict.I && table === "sa_pattern" && thisErrorCount + thisWarnCount > 0) {
-            const generatedCode = content.split("\n").map((cdStr, cdNum) =>
-                `${cdNum+1}:  ${cdStr}`
-            ).join("\n");
-            // Checks show that snLint writes no \r's or \t's:
-            if (yargsDict.H)
-                stdout = stdout.replace(/<[/]table>(\n *)<script\b/,
-                  // eslint-disable-next-line prefer-template
-                  '</table>\n<pre style="font-size: medium; background-color: silver;">'
-                  + generatedCode.replace(/[$]/g, "$$$$")
-                  + "\n</pre>$1<script");
-            else  // eslint-disable-next-line prefer-template
-                stdout = "Generated code:\n" + generatedCode + "=".repeat(76) + stdout;
-        }
-    }
-    if (stdout && !yargsDict.I) process.stdout.write(stdout);
-    return yargsDict.r ? thisWarnCount + thisErrorCount : thisErrorCount;
+    return yargsDict.r ? result.warningCount + result.errorCount : result.errorCount;
+}
+
+/**
+ * Adds a listing of the generated code to the report, for when user's file isn't JavaScript
+ */
+function addGeneratedCode(report, code) {
+    const generatedCode =
+      code.split("\n").map((cdStr, cdNum) => `${cdNum+1}:  ${cdStr}`).join("\n");
+    if (!engine.isHtml) return `Generated code:\n${generatedCode}${"=".repeat(76)}${report}`;
+    return report.replace(/<[/]table>(\n *)<script\b/, (_dummy, whitespace) =>
+        `</table>\n<pre style="font-size: medium; background-color: silver;">${
+            generatedCode}\n</pre>${whitespace}<script`);
 }
 
 /**
@@ -477,13 +433,13 @@ Until I do, run snLint with -H once for each input file to generate it's HTML,
 then merge those HTML files with 'mergeEslintHtml.js'.`);
         process.exit(255);
     }
-    if (yargsDict.L) {
-        if (!/^[(].+[)]$/.test(yargsDict.L)) {
-            console.error(`The value for -L switch must be OS-isolated (most easily by
-    using quotes) and then be of format: (first param,second param,third param)`);
-            process.exit(255);
-        }
-        passThruArgs = yargsDict.L.slice(1, -1).split(",");
+    let passThru;
+    if (yargsDict.L) try {
+        passThru = parsePassThru(yargsDict.L);
+    } catch (passThruE) {
+        if (!(passThruE instanceof PassThruError)) throw passThruE;
+        console.error(passThruE.message);
+        process.exit(255);
     }
     if (yargsDict.t && !/^[a-z][\w.]*$/.test(yargsDict.t))
         throw new AppErr(`Target table from -t switch is invalid: ${yargsDict.t}`);
@@ -551,8 +507,15 @@ then merge those HTML files with 'mergeEslintHtml.js'.`);
                 /* eslint-enable max-depth */
         }
     }
+    engine = new LintEngine({
+        configFile: RCFILE,
+        plugin: snesExports,
+        format: yargsDict.H ? "html" : "stylish",
+        maxWarnings: yargsDict.r ? 0 : -1,
+        passThru,
+    });
     if (yargsDict.p) {
-        const retVal = lintFile(yargsDict._[0],
+        const retVal = await lintFile(yargsDict._[0],
           yargsDict.t ? yargsDict.t : path.basename(path.dirname(yargsDict._[0])),
           yargsDict.a, true);
         if (yargsDict.I)
@@ -577,10 +540,10 @@ then merge those HTML files with 'mergeEslintHtml.js'.`);
         if (!/^[a-z][\w.]*$/.test(t))
             throw new AppErr(`Target table from source file directory is invalid: ${t}`);
     });
-    files.forEach(srcFilePath => {
-        lintFile(srcFilePath,
+    // Sequentially, so that the reports are in order
+    for (const srcFilePath of files)
+        await lintFile(srcFilePath,
           yargsDict.t ? yargsDict.t : path.basename(path.dirname(srcFilePath)), yargsDict.a);
-    });
     if (yargsDict.I) process.stdout.write(`${errorCount}\n${warnCount}\n${lineCount}\n`);
     process.exit(yargsDict.c ?  // eslint-disable-next-line no-extra-parens
       (yargsDict.r ? warnCount + errorCount : errorCount) : fileFailureCount);

@@ -101,7 +101,7 @@ Also found:
 - `background` has been supported since 3.20, with alts `global`, `scoped-es5` and `scoped-es12`. It
   wrongly accepts `current`.
 - Running `snLint.js` straight from this checkout can't resolve the plugin, because ESLint looks
-  for it by package name. Task 4 should fix that. Until then, test an installed copy.
+  for it by package name. Fixed by task 4.
 - Found while writing the contract suite:
   - **Piped reports over 64 KB are cut off**, text and HTML, with a normal exit status, because of
     `process.exit()` right after `stdout.write()`. This affects anything that captures `-H` output.
@@ -178,16 +178,19 @@ acceptance suite. It runs the *installed package's* `snLint` as a user would.
 **Commands** (Node 24 or 26):
 
 ```bash
-npm test                                       # this repo; 237 pass at baseline
+npm test                                       # this repo; 257 pass
 npm run lint                                   # either project: lints its own code, not samples
 npm run setup                                  # test project, after adding samples
-npm test                                       # test project; 378 pass, 99 fail, 1 skipped (*)
+npm test                                       # test project; 378 pass, 101 fail, 1 skipped (*)
 npm run test:contract                          # test project; just the contract suite, 45 s
 npm run baseline                               # test project; 0 of 245 samples differ, 36 s
 ```
 
-(*) Expected failures on 3.20.3: 96 contract cases tagged `[bug in 3.20.3]`, and the three
+(*) Expected failures on 3.20.3: 98 contract cases tagged `[bug in 3.20.3]`, and the three
 `clone_cleanup_script` tests, which wait for task 15. Any other failure is a regression.
+
+To run the contract suite or the baseline compare against this checkout, set `SN_PLUGIN_DIR` to
+its directory. After task 4 the contract suite then has 18 failures, for tasks 5 and 7.
 
 ## 7. Tasks
 
@@ -210,7 +213,7 @@ condition for checking it.
 
 ### Group 2: result contract (`snLint.js`)
 
-- [ ] **4. In-process ESLint** (packet §5A, §5B). Start with a short trial: `useEslintrc: false`,
+- [x] **4. In-process ESLint** (packet §5A, §5B). Start with a short trial: `useEslintrc: false`,
   `overrideConfigFile`, and the plugin object passed through `plugins`, with an unmodified
   user `sneslintrc.json`. *Done when:* baseline compare is clean and `snLint.js` works from this
   checkout. Watch for:
@@ -220,10 +223,16 @@ condition for checking it.
   - Ignored paths (`.eslintignore`, dotfiles) must not produce a false success.
   - Config checks that ran in the child now share this process: `-d`/`DEBUG` output must go to
     stderr, never stdout.
+
+  (Finished 2026-12-24: `lib/LintEngine.js`. 0 of 245 samples differ, and 80 of the 98 tagged
+  contract cases now pass. A file that ESLint refuses to lint is a 254 failure, and
+  `ignorePatterns` in the RC file no longer has any effect.)
 - [ ] **5. Exit codes and failures** per §3: cap, operational override, no totals on failure, and
   input named on stderr. Send top-level load failures to 254. Set `process.exitCode` instead of
   calling `process.exit()` after output. *Done when:* R07-R10, R12-R17, R27.
-- [ ] **6. `-L` subset** per §2, with a clear usage error for the rest. *Done when:* R20.
+- [x] **6. `-L` subset** per §2, with a clear usage error for the rest. *Done when:* R20.
+  (Finished 2026-12-24 with task 4, which needed it: `lib/parsePassThru.js`. Adds dependency
+  `levn`, which ESLint itself uses to parse `--rule` values.)
 - [ ] **7. Small fixes:** `-H` multi-file rejection (R19), and declare `yargs` in `package.json`
   (used but undeclared). The `-I` line counts (R28) were fixed early, on 2026-12-24. *Done when:*
   all contract cases pass against a packed tarball.
