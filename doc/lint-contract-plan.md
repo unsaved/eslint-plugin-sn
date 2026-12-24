@@ -172,6 +172,7 @@ npm test                                       # this repo; 237 pass at baseline
 npm run lint                                   # either project: lints its own code, not samples
 npm run setup                                  # test project, after adding samples
 npm test                                       # test project; 242 pass, about 45 s (*)
+npm run baseline                               # test project; 0 of 245 samples differ, 36 s
 ```
 
 (*) Plus the three `clone_cleanup_script` tests, which fail until task 15. Expect 242 passing and 3
@@ -188,8 +189,9 @@ condition for checking it.
 - [x] **1. Get mocha working on Node 26** in both repos (upgrade it; confirm on 24 and 26). Make
   parallel mode the test project's `npm test`. *Done when:* 237 and 242 pass on both versions,
   with only the three known `clone_cleanup_script` failures. (Finished 2026-12-24 with mocha 12.)
-- [ ] **2. Report baseline** in the test project, captured from 3.20.3, with a compare script.
-  *Done when:* comparing 3.20.3 to itself is clean.
+- [x] **2. Report baseline** in the test project, captured from 3.20.3, with a compare script.
+  *Done when:* comparing 3.20.3 to itself is clean. (Finished 2026-12-24: `reportBaseline.js`. It
+  also compares exit values and the preprocessed code sent to ESLint, which task 10 needs.)
 - [ ] **3. Contract suite** in the test project. R01-R10, R12-R20, R23, R25-R30. *Done when:* cases
   for the §4 bugs fail on 3.20.3, the "already right" cases pass, and nothing else fails
   unexplained.
