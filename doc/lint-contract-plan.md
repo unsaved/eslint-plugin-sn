@@ -15,8 +15,8 @@ file: `doc/` is public and ships to npm.
 
 `snLint` must reliably distinguish **rejected source** from **a lint run that failed**, in every
 output mode, and must report findings against the **user's real file name, line and column**, not
-those of the preprocessed code. Also add `sys_module` (server ESM) linting, announce the scheduled
-PRB1971520 correction in the README, and correct the other docs.
+those of the preprocessed code. Also add `sys_module` (server ESM) and `clone_cleanup_script`
+linting, tighten `background`, handle PRB1971520 by platform version, and correct the docs.
 
 Not in this release: ESLint 10, flat config, ESM conversion of this module, a public offset-map or
 JSON output format, TypeScript/Fluent/XML, and any change to the downstream uploader.
@@ -38,6 +38,10 @@ Defaults chosen in this plan (change them if you disagree):
 - `sys_module` has one alt, `scoped-es12`, which is therefore its default.
 - `-H` with input that expands to several files is rejected. Merging waits for ESLint 10 work.
 - Code-line totals for empty or comment-only source become 0 (now 1).
+- PRB1971520: `snLint` rejects alts that the target platform can't run (task 16). For the tables
+  that Brazil fixed, that check is off unless `SN_LINT_RESTRICT_ES_OVERRIDE` is set.
+- `background` keeps its name. No `bg` alias.
+- `clone_cleanup_script` has one alt, `global`.
 - Findings inside code that `snLint` generated or rewrote follow the policy in §5.
 
 ## 3. Exit codes
@@ -89,6 +93,11 @@ Also found:
   Lines after an inline insertion are already right and must stay so. The last row shows
   that legacy rewrites can shift line numbers too, for the rest of the file.
 - Reports name the pseudo-path (`sys_script_include/scoped-es12/Testing.js`), not the user's file.
+- PRB1971520 has no check in the code, only a README warning. `global-es12` is accepted for
+  every affected table (tried with `cert_audit`, `sys_script_fix`, `sysauto_script`), so modern
+  code passes lint even where the platform would run it as ES5.
+- `background` has been supported since 3.20, with alts `global`, `scoped-es5` and `scoped-es12`. It
+  wrongly accepts `current`.
 - Running `snLint.js` straight from this checkout can't resolve the plugin, because ESLint looks
   for it by package name. Task 4 should fix that. Until then, test an installed copy.
 - Not reproduced, from reading the code: a failing top-level `require` exits 1 (Node's default),
@@ -161,8 +170,11 @@ acceptance suite. It runs the *installed package's* `snLint` as a user would.
 ```bash
 npm test                                       # this repo; 237 pass at baseline
 npm run setup                                  # test project, after adding samples
-npx mocha --recursive --parallel --jobs 6      # test project; 242 pass, 45 s at baseline
+npx mocha --recursive --parallel --jobs 6      # test project; 242 pass, 45 s at baseline (*)
 ```
+
+(*) Plus the three `clone_cleanup_script` tests, which fail until task 15. Expect 242 passing and 3
+failing until then.
 
 ## 7. Tasks
 
@@ -172,7 +184,8 @@ group heading.
 ### Group 1: safety net
 
 - [ ] **1. Get mocha working on Node 26** in both repos (upgrade it; confirm on 24 and 26). Make
-  parallel mode the test project's `npm test`. *Done:* 237 and 242 pass on both versions.
+  parallel mode the test project's `npm test`. *Done:* 237 and 242 pass on both versions,
+  with only the three known `clone_cleanup_script` failures.
 - [ ] **2. Report baseline** in the test project, captured from 3.20.3, with a compare script.
   *Done:* comparing 3.20.3 to itself is clean.
 - [ ] **3. Contract suite** in the test project. R01-R10, R12-R20, R23, R25-R30. *Done:* cases for
@@ -217,7 +230,7 @@ from accidental ones.
   output, and the generated-code listing for `sa_pattern`. *Done:* C02-C16 pass in text and HTML,
   R05, R06, R13, R16 and R30 still pass, and the baseline differences are reviewed.
 
-### Group 4: `sys_module` (packet §5C)
+### Group 4: script types and platform versions (packet §5C, owner requests 2026-12-24)
 
 - [ ] **12. Profile in `exports.js`:** add to `ootbTables` and the regular server-side rules, with
   `sourceType: "module"`. `scoped-es12` already gives ES2022 and skips text preprocessing.
@@ -228,41 +241,81 @@ from accidental ones.
   and `254scripts/global/sys_module/`. Include a custom-table override. *Done:* R21, R22, R25, and
   C01: positions are unchanged for modules.
 
+- [ ] **14. `background`:** report `current` as undefined, because it is always null there.
+  Otherwise keep the general server rules, which is what Script Includes get apart from their
+  matching-name exemption. Update the "up to Zurich" comment in `exports.js`: the page still has no
+  ES-level toggle, so the level comes from the scope. *Done:* `current` samples fail in all three
+  alts, and existing samples still pass.
+- [ ] **15. `clone_cleanup_script`:** add with the single alt `global`, using general global server
+  rules at ES5. The platform always runs these in global scope at the legacy level. It ignores the
+  record's scope field and its ES-level toggle, and the vendor doesn't plan to honor the toggle.
+  Other alts are therefore rejected (254). Report `current` as undefined, as for `background`.
+  Three failing tests already exist in the test project (`good`, `current`, `es6Class`). *Done:*
+  those pass, plus new samples for scoped logging and an invalid `global-es12` alt.
+- [ ] **16. Reject ES levels the target platform can't run (PRB1971520).** This is a protective
+  check: linting as `global-es12` where the platform runs the script as ES5 gives false confidence,
+  so refuse it (254) and never substitute another alt. The message names the table, the reason and
+  the alt to use.
+
+  Configurations that lint global `sys_processor` scripts as `global-es12` will start failing.
+  That is intended: the platform only ever runs them at the legacy level,
+  so those lints were wrong.
+
+  | Table | `global-es12` is rejected |
+  |---|---|
+  | `sys_processor` | Always. Not fixed in Brazil, and no fix expected |
+  | `sys_atf_step_config.step_execution_generator` | Always, unless the test below shows it fixed |
+  | `cert_audit`, `sysauto_script`, `sys_script_fix` | Only with `SN_LINT_RESTRICT_ES_OVERRIDE` |
+
+  - [ ] a. *Owner:* test `sys_atf_step_config.step_execution_generator` on Brazil. If fixed, move it
+    to the last row. `.description_generator` needs no test for this: `snLint` allows only
+    `global` for it. This doesn't block b or c.
+  - [ ] b. Implement in `snLint.js`, where the alt is validated. Any non-empty value turns it on.
+    `sysauto_script.condition` and scoped alts are never affected.
+  - [ ] c. Contract cases for each table with the variable set and unset.
+
 ### Group 5: docs (packet §5D, addendum §3)
 
-- [ ] **14. CLI help:** remove the nonexistent `-T`, correct `eslint-plugin-rc` in messages, and
+- [ ] **17. CLI help:** remove the nonexistent `-T`, correct `eslint-plugin-rc` in messages, and
   document exit codes and the `-L` subset.
-- [ ] **15. `doc/README.md`,** then `npm run toc`:
-  - Add `sys_module`, exit codes and the `-L` subset.
+- [ ] **18. `doc/README.md`,** then `npm run toc`:
+  - Add `sys_module`, `clone_cleanup_script`, exit codes and the `-L` subset.
   - Replace "All server and MID scripts are evaluated with ES5".
   - Fix `globa-es12`, `iso_global_es12` and the repeated `global-es12[^n]` entries.
   - Reconcile notes `[^o]` and `[^p]` on UI Actions.
   - The table lists `global-es12` for `sys_atf_step_config.description_generator`, but the code
     allows only `global`. Correct the doc, not the code.
   - Real file names and positions in reports, including the approximate-position note.
-- [ ] **16. PRB1971520 notice (required)** in `doc/README.md`, using the wording in addendum §3.4,
-  merged into the existing caveat. Say that a correction is *scheduled*, not delivered. Keep the
-  affected list, with `sysauto_script.script` prominent and `.condition` excluded, and keep the
-  runtime restrictions. Add the exact release only if the owner supplies it; don't wait for it.
-  Don't name the owner's organization. *Done:* D01-D04, in both READMEs.
-- [ ] **17. Other docs:** `CLAUDE.md` (no more `eslint --stdin`), the test project's README
+- [ ] **19. PRB1971520 notice (required)** in `doc/README.md`, replacing the current caveat. The
+  owner's test on 2026-12-24 overrides the "scheduled correction" wording in addendum §3.4. Say:
+  - The maintainer verified on a Brazil developer instance that the global ES-level override now
+    works for `cert_audit`, `sysauto_script` (main Script field) and `sys_script_fix`.
+  - It is not fixed for `sys_processor`. Give the ATF generator's status, "not tested" if still so.
+  - Before Brazil, set `SN_LINT_RESTRICT_ES_OVERRIDE`. Without it, `snLint` accepts modern code
+    that those instances can't run. Don't claim which earlier patches have the fix.
+  - The PRB never affected scoped scripts or `sysauto_script.condition`.
+
+  Don't name the owner's organization or its upgrade plans. *Done:* D01, D03 and D04 in both
+  READMEs, and D02 adapted to the verified status.
+- [ ] **20. Other docs:** `CLAUDE.md` (no more `eslint --stdin`), the test project's README
   (tarball method, contract suite), and `eslint10-upgrade-plan.md` (what this release finished).
 
 ### Group 6: release
 
-- [ ] **18. Gate 2** on the final tarball, on Node 24 and 26, plus a global install into a temporary
+- [ ] **21. Gate 2** on the final tarball, on Node 24 and 26, plus a global install into a temporary
   prefix (R26). Review the tarball's file list, and check that it has `lib/SourceMap.js` and the
   PRB1971520 notice (C16, D01).
-- [ ] **19. Publish 3.21.0** (owner authorizes), then **gate 3**.
-- [ ] **20. Handback report** (packet §8, addendum §6) in `local/`: evidence, a
+- [ ] **22. Publish 3.21.0** (owner authorizes), then **gate 3**.
+- [ ] **23. Handback report** (packet §8, addendum §6) in `local/`: evidence, a
   before/after position report, any remaining position limits, versions, exit-code contract, and
   the dependency refresh the downstream uploader needs. It resolves its own nested copy of this
   plugin, so updating a global install isn't enough.
 
 ## 8. Open items (none block starting)
 
-- PRB1971520: exact fixed release, from the owner's support case. The notice ships without it if
-  necessary.
+- PRB1971520: ATF generator test (task 16a).
+- Hooking lint into the toolbar of the platform's background-script page is instance-side work, not
+  part of this module. It can call `snLint -t background`.
 - Callers outside this workstation that use `-L`, or exact exit counts over 250. The local
   uploader uses neither.
 - The bugs listed in §8 of `eslint10-upgrade-plan.md` (UI Action logging, `sys_ws_operation` glob)
