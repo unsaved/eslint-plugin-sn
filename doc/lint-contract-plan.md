@@ -38,6 +38,8 @@ Defaults chosen in this plan (change them if you disagree):
 - `sys_module` has one alt, `scoped-es12`, which is therefore its default.
 - `-H` with input that expands to several files is rejected. Merging waits for ESLint 10 work.
 - Code-line totals for empty or comment-only source become 0 (now 1).
+- `-I` line counts omit `//` comment-only lines, as the help says. Totals drop for users whose
+  code has them, so the release notes must say so. (Owner decision, 2026-12-24.)
 - PRB1971520: `snLint` rejects alts that the target platform can't run (task 16). For the tables
   that Brazil fixed, that check is off unless `SN_LINT_RESTRICT_ES_OVERRIDE` is set.
 - `background` keeps its name. No `bg` alias.
@@ -109,7 +111,7 @@ Also found:
   - `-d` writes to stdout, which corrupts `-I` output.
   - A rule that throws, an unknown rule and an invalid `ecmaVersion` all look like rejected source.
   - `-I` counts `//` comment-only lines as code, though the help says they are omitted. Block
-    comments are omitted correctly. See §8.
+    comments are omitted correctly. Fixed 2026-12-24; see §2.
 
 ## 5. Source coordinate design (addendum §2)
 
@@ -179,12 +181,12 @@ acceptance suite. It runs the *installed package's* `snLint` as a user would.
 npm test                                       # this repo; 237 pass at baseline
 npm run lint                                   # either project: lints its own code, not samples
 npm run setup                                  # test project, after adding samples
-npm test                                       # test project; 378 pass, 98 fail, 1 skipped (*)
+npm test                                       # test project; 378 pass, 99 fail, 1 skipped (*)
 npm run test:contract                          # test project; just the contract suite, 45 s
 npm run baseline                               # test project; 0 of 245 samples differ, 36 s
 ```
 
-(*) Expected failures on 3.20.3: 95 contract cases tagged `[bug in 3.20.3]`, and the three
+(*) Expected failures on 3.20.3: 96 contract cases tagged `[bug in 3.20.3]`, and the three
 `clone_cleanup_script` tests, which wait for task 15. Any other failure is a regression.
 
 ## 7. Tasks
@@ -222,9 +224,9 @@ condition for checking it.
   input named on stderr. Send top-level load failures to 254. Set `process.exitCode` instead of
   calling `process.exit()` after output. *Done when:* R07-R10, R12-R17, R27.
 - [ ] **6. `-L` subset** per §2, with a clear usage error for the rest. *Done when:* R20.
-- [ ] **7. Small fixes:** `-H` multi-file rejection (R19), empty-source line count (R28), and
-  declare `yargs` in `package.json` (used but undeclared). *Done when:* all contract cases pass
-  against a packed tarball.
+- [ ] **7. Small fixes:** `-H` multi-file rejection (R19), and declare `yargs` in `package.json`
+  (used but undeclared). The `-I` line counts (R28) were fixed early, on 2026-12-24. *Done when:*
+  all contract cases pass against a packed tarball.
 
 R11 (child launch, signal, buffer failures) no longer applies once there is no child process.
 
@@ -330,8 +332,6 @@ from accidental ones.
 
 ## 8. Open items (none block starting)
 
-- `-I` line counts: should `//` comment-only lines be omitted, as the help says? That would lower
-  the totals users see now.
 - PRB1971520: ATF generator test (task 16a).
 - Hooking lint into the toolbar of the platform's background-script page is instance-side work, not
   part of this module. It can call `snLint -t background`.

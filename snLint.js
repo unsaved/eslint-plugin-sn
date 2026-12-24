@@ -222,7 +222,8 @@ function lintFile(file, table, alt, readStdin=false) {
     const pseudoPath = path.join(table, alt, baseName);
     console.debug(`pseudoPath: ${pseudoPath}`);
     const justCode = strip(content.replace(/\r/g, "").trim().replace(RM_WHITESPACE_RE, ""));
-    lineCount += justCode.split("\n").length;
+    // Stripping a "//" comment leaves an empty line behind
+    lineCount += justCode.split("\n").filter(line => line.trim()).length;
     /* eslint-disable prefer-template */
     if (table === "sp_widget.client_script") {
         // For widget client scripts, allow non-invoked anonymous function definition, if
