@@ -165,12 +165,12 @@ acceptance suite. It runs the *installed package's* `snLint` as a user would.
 3. **After publishing:** update the test project's dependency to `^3.21.0`, install from the
    registry, check the resolved version, rerun everything, then commit and version that project.
 
-**Commands** (use Node 24: mocha 10 can't start on the default Node 26):
+**Commands** (Node 24 or 26):
 
 ```bash
 npm test                                       # this repo; 237 pass at baseline
 npm run setup                                  # test project, after adding samples
-npx mocha --recursive --parallel --jobs 6      # test project; 242 pass, 45 s at baseline (*)
+npm test                                       # test project; 242 pass, about 45 s (*)
 ```
 
 (*) Plus the three `clone_cleanup_script` tests, which fail until task 15. Expect 242 passing and 3
@@ -183,9 +183,9 @@ group heading.
 
 ### Group 1: safety net
 
-- [ ] **1. Get mocha working on Node 26** in both repos (upgrade it; confirm on 24 and 26). Make
+- [x] **1. Get mocha working on Node 26** in both repos (upgrade it; confirm on 24 and 26). Make
   parallel mode the test project's `npm test`. *Done:* 237 and 242 pass on both versions,
-  with only the three known `clone_cleanup_script` failures.
+  with only the three known `clone_cleanup_script` failures. (Done 2026-12-24 with mocha 12.)
 - [ ] **2. Report baseline** in the test project, captured from 3.20.3, with a compare script.
   *Done:* comparing 3.20.3 to itself is clean.
 - [ ] **3. Contract suite** in the test project. R01-R10, R12-R20, R23, R25-R30. *Done:* cases for
@@ -279,7 +279,9 @@ from accidental ones.
 - [ ] **17. CLI help:** remove the nonexistent `-T`, correct `eslint-plugin-rc` in messages, and
   document exit codes and the `-L` subset.
 - [ ] **18. `doc/README.md`,** then `npm run toc`:
-  - Add `sys_module`, `clone_cleanup_script`, exit codes and the `-L` subset.
+  - Add `sys_module` and `clone_cleanup_script` to the "Supported Now" table, with their alts and a
+    footnote giving the version, as for other tables.
+  - Document exit codes and the `-L` subset.
   - Replace "All server and MID scripts are evaluated with ES5".
   - Fix `globa-es12`, `iso_global_es12` and the repeated `global-es12[^n]` entries.
   - Reconcile notes `[^o]` and `[^p]` on UI Actions.

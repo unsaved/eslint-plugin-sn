@@ -246,7 +246,7 @@ Fix these after the 8.x snapshot so the snapshot diff explains each change:
   scoped UI action alts have `no-log-global` on, and the global ones have `no-log-scoped` on. The
   "off" rules in this entry and the preceding one look swapped. See §14.
 - `npm test` fails on Node 26, because mocha 10's nested `yargs` 16 can't be loaded there. It works
-  on Node 24. Upgrade mocha.
+  on Node 24. Upgrade mocha. **Fixed 2026-12-24** with mocha 12.
 - `npm run lint` runs `eslint` with no file parameters, which checks nothing in 8.x. In ESLint 9+
   that means the whole directory.
 - `yargs` is used by `snLint.js` but isn't declared in `package.json`. It only resolves through
