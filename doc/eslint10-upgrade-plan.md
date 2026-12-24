@@ -249,6 +249,7 @@ Fix these after the 8.x snapshot so the snapshot diff explains each change:
   on Node 24. Upgrade mocha. **Fixed 2026-12-24** with mocha 12.
 - `npm run lint` runs `eslint` with no file parameters, which checks nothing in 8.x. In ESLint 9+
   that means the whole directory.
+  **Fixed 2026-12-24:** it now runs `eslint .`.
 - `yargs` is used by `snLint.js` but isn't declared in `package.json`. It only resolves through
   `@admc.com/apputil`. Add it as an explicit dependency.
 

@@ -8,7 +8,7 @@
   },
   "scripts": {
     "test": "mocha",
-    "lint": "eslint",
+    "lint": "eslint .",
     "toc": "chmod u+w README.md && node -p \"require('markdown-toc').insert(require('fs').readFileSync('doc/README.md', 'utf8'))\" > README.md && chmod u-w README.md"
   },
   "repository": {

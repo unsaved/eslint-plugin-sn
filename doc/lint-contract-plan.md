@@ -169,6 +169,7 @@ acceptance suite. It runs the *installed package's* `snLint` as a user would.
 
 ```bash
 npm test                                       # this repo; 237 pass at baseline
+npm run lint                                   # either project: lints its own code, not samples
 npm run setup                                  # test project, after adding samples
 npm test                                       # test project; 242 pass, about 45 s (*)
 ```
@@ -179,24 +180,25 @@ failing until then.
 ## 7. Tasks
 
 One commit per task or less: failing test, fix, green suite, tick. Start a fresh session at each
-group heading.
+group heading. A checked box is the only sign that a task is finished; "*Done when:*" gives the
+condition for checking it.
 
 ### Group 1: safety net
 
 - [x] **1. Get mocha working on Node 26** in both repos (upgrade it; confirm on 24 and 26). Make
-  parallel mode the test project's `npm test`. *Done:* 237 and 242 pass on both versions,
-  with only the three known `clone_cleanup_script` failures. (Done 2026-12-24 with mocha 12.)
+  parallel mode the test project's `npm test`. *Done when:* 237 and 242 pass on both versions,
+  with only the three known `clone_cleanup_script` failures. (Finished 2026-12-24 with mocha 12.)
 - [ ] **2. Report baseline** in the test project, captured from 3.20.3, with a compare script.
-  *Done:* comparing 3.20.3 to itself is clean.
-- [ ] **3. Contract suite** in the test project. R01-R10, R12-R20, R23, R25-R30. *Done:* cases for
-  the §4 bugs fail on 3.20.3, the "already right" cases pass, and nothing else fails
+  *Done when:* comparing 3.20.3 to itself is clean.
+- [ ] **3. Contract suite** in the test project. R01-R10, R12-R20, R23, R25-R30. *Done when:* cases
+  for the §4 bugs fail on 3.20.3, the "already right" cases pass, and nothing else fails
   unexplained.
 
 ### Group 2: result contract (`snLint.js`)
 
 - [ ] **4. In-process ESLint** (packet §5A, §5B). Start with a short trial: `useEslintrc: false`,
   `overrideConfigFile`, and the plugin object passed through `plugins`, with an unmodified
-  user `sneslintrc.json`. *Done:* baseline compare is clean and `snLint.js` works from this
+  user `sneslintrc.json`. *Done when:* baseline compare is clean and `snLint.js` works from this
   checkout. Watch for:
   - Paths in reports: make `filePath` relative before formatting.
   - Bad parser options are reported as a fatal *parse* message, and an unknown rule as an ordinary
@@ -206,10 +208,10 @@ group heading.
     stderr, never stdout.
 - [ ] **5. Exit codes and failures** per §3: cap, operational override, no totals on failure, and
   input named on stderr. Send top-level load failures to 254. Set `process.exitCode` instead of
-  calling `process.exit()` after output. *Done:* R07-R10, R12-R17, R27.
-- [ ] **6. `-L` subset** per §2, with a clear usage error for the rest. *Done:* R20.
+  calling `process.exit()` after output. *Done when:* R07-R10, R12-R17, R27.
+- [ ] **6. `-L` subset** per §2, with a clear usage error for the rest. *Done when:* R20.
 - [ ] **7. Small fixes:** `-H` multi-file rejection (R19), empty-source line count (R28), and
-  declare `yargs` in `package.json` (used but undeclared). *Done:* all contract cases pass
+  declare `yargs` in `package.json` (used but undeclared). *Done when:* all contract cases pass
   against a packed tarball.
 
 R11 (child launch, signal, buffer failures) no longer applies once there is no child process.
@@ -221,14 +223,15 @@ from accidental ones.
 
 - [ ] **8. Failing cases first:** the §4 position table and C02-C14 in the contract suite.
 - [ ] **9. `lib/SourceMap.js` with unit tests:** insertion, deletion, replacement, several stages,
-  edit boundaries, EOF, LF/CRLF, BOM, tabs and astral characters. *Done:* C04-C07 at unit level.
+  edit boundaries, EOF, LF/CRLF, BOM, tabs and astral characters. *Done when:* C04-C07 at unit
+  level.
 - [ ] **10. Route every preprocessing step through the map:** Script Include and client directive
   insertions, widget and `sys_ux_*` wrappers and suffixes, the appended UI Action call, the
-  `const`/template/arrow rewrites, and `sa_pattern`. *Done:* the text sent to ESLint is identical to
-  before for every existing sample.
+  `const`/template/arrow rewrites, and `sa_pattern`. *Done when:* the text sent to ESLint is
+  identical to before for every existing sample.
 - [ ] **11. Correct results and names before formatting.** Check `mergeEslintHtml.js` with the new
-  output, and the generated-code listing for `sa_pattern`. *Done:* C02-C16 pass in text and HTML,
-  R05, R06, R13, R16 and R30 still pass, and the baseline differences are reviewed.
+  output, and the generated-code listing for `sa_pattern`. *Done when:* C02-C16 pass in text and
+  HTML, R05, R06, R13, R16 and R30 still pass, and the baseline differences are reviewed.
 
 ### Group 4: script types and platform versions (packet §5C, owner requests 2026-12-24)
 
@@ -236,22 +239,22 @@ from accidental ones.
   `sourceType: "module"`. `scoped-es12` already gives ES2022 and skips text preprocessing.
   Add no IIFE, filename/export or injected-variable rules, and no Node or browser globals.
 - [ ] **13. Samples in the test project:** `0scripts/scoped-es12/sys_module/` (named and default
-  exports, aliased imports, local helper, `import { gs } from "@servicenow/glide"`),
-  `1scripts/` (syntax error, undefined identifier, `gs.log`, sysid, unchecked GlideRecord),
-  and `254scripts/global/sys_module/`. Include a custom-table override. *Done:* R21, R22, R25, and
+  exports, aliased imports, local helper, `import { gs } from "@servicenow/glide"`), `1scripts/`
+  (syntax error, undefined identifier, `gs.log`, sysid, unchecked GlideRecord), and
+  `254scripts/global/sys_module/`. Include a custom-table override. *Done when:* R21, R22, R25, and
   C01: positions are unchanged for modules.
 
 - [ ] **14. `background`:** report `current` as undefined, because it is always null there.
   Otherwise keep the general server rules, which is what Script Includes get apart from their
   matching-name exemption. Update the "up to Zurich" comment in `exports.js`: the page still has no
-  ES-level toggle, so the level comes from the scope. *Done:* `current` samples fail in all three
-  alts, and existing samples still pass.
+  ES-level toggle, so the level comes from the scope. *Done when:* `current` samples fail in all
+  three alts, and existing samples still pass.
 - [ ] **15. `clone_cleanup_script`:** add with the single alt `global`, using general global server
   rules at ES5. The platform always runs these in global scope at the legacy level. It ignores the
   record's scope field and its ES-level toggle, and the vendor doesn't plan to honor the toggle.
   Other alts are therefore rejected (254). Report `current` as undefined, as for `background`.
-  Three failing tests already exist in the test project (`good`, `current`, `es6Class`). *Done:*
-  those pass, plus new samples for scoped logging and an invalid `global-es12` alt.
+  Three failing tests already exist in the test project (`good`, `current`, `es6Class`). *Done
+  when:* those pass, plus new samples for scoped logging and an invalid `global-es12` alt.
 - [ ] **16. Reject ES levels the target platform can't run (PRB1971520).** This is a protective
   check: linting as `global-es12` where the platform runs the script as ES5 gives false confidence,
   so refuse it (254) and never substitute another alt. The message names the table, the reason and
@@ -297,7 +300,7 @@ from accidental ones.
     that those instances can't run. Don't claim which earlier patches have the fix.
   - The PRB never affected scoped scripts or `sysauto_script.condition`.
 
-  Don't name the owner's organization or its upgrade plans. *Done:* D01, D03 and D04 in both
+  Don't name the owner's organization or its upgrade plans. *Done when:* D01, D03 and D04 in both
   READMEs, and D02 adapted to the verified status.
 - [ ] **20. Other docs:** `CLAUDE.md` (no more `eslint --stdin`), the test project's README
   (tarball method, contract suite), and `eslint10-upgrade-plan.md` (what this release finished).
