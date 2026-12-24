@@ -181,16 +181,16 @@ acceptance suite. It runs the *installed package's* `snLint` as a user would.
 npm test                                       # this repo; 257 pass
 npm run lint                                   # either project: lints its own code, not samples
 npm run setup                                  # test project, after adding samples
-npm test                                       # test project; 378 pass, 101 fail, 1 skipped (*)
+npm test                                       # test project; 379 pass, 102 fail, 1 skipped (*)
 npm run test:contract                          # test project; just the contract suite, 45 s
 npm run baseline                               # test project; 0 of 245 samples differ, 36 s
 ```
 
-(*) Expected failures on 3.20.3: 98 contract cases tagged `[bug in 3.20.3]`, and the three
+(*) Expected failures on 3.20.3: 99 contract cases tagged `[bug in 3.20.3]`, and the three
 `clone_cleanup_script` tests, which wait for task 15. Any other failure is a regression.
 
 To run the contract suite or the baseline compare against this checkout, set `SN_PLUGIN_DIR` to
-its directory. After task 4 the contract suite then has 18 failures, for tasks 5 and 7.
+its directory. After task 5 the contract suite then has 1 failure, R19 for task 7.
 
 ## 7. Tasks
 
@@ -227,9 +227,11 @@ condition for checking it.
   (Finished 2026-12-24: `lib/LintEngine.js`. 0 of 245 samples differ, and 80 of the 98 tagged
   contract cases now pass. A file that ESLint refuses to lint is a 254 failure, and
   `ignorePatterns` in the RC file no longer has any effect.)
-- [ ] **5. Exit codes and failures** per §3: cap, operational override, no totals on failure, and
+- [x] **5. Exit codes and failures** per §3: cap, operational override, no totals on failure, and
   input named on stderr. Send top-level load failures to 254. Set `process.exitCode` instead of
   calling `process.exit()` after output. *Done when:* R07-R10, R12-R17, R27.
+  (Finished 2026-12-24. Also: with `-c`, warnings that exceed `--max-warnings` are now counted,
+  where 3.20.3 exited 0. Rule `sn-workaround-iife` no longer writes a debug message to stderr.)
 - [x] **6. `-L` subset** per §2, with a clear usage error for the rest. *Done when:* R20.
   (Finished 2026-12-24 with task 4, which needed it: `lib/parsePassThru.js`. Adds dependency
   `levn`, which ESLint itself uses to parse `--rule` values.)

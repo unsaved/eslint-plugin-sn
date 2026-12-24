@@ -80,8 +80,6 @@ const esLintObj = {
                 if (!hasFnAncestor(context)) assignAndDeclCount++;
             }, onCodePathEnd: (_dummy, node) => {
                 if (node.type !== "Program") return;
-                console.warn('IIFE check counts.  '
-                  + `assg ${assignAndDeclCount}, iife ${iifeCount}, goodPs ${goodParams}`);
                 if (assignAndDeclCount === 0 && iifeCount === 0) return;  // No IIFE ok
                 if (assignAndDeclCount > 0 || !goodParams)
                     context.report({node, messageId, data: {

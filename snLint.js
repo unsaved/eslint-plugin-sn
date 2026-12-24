@@ -2,7 +2,32 @@
 
 "use strict";
 
-const { AppErr, mkAppThrowableHandler, getAppVersion, isPlainObject } =
+const FAILURE_STATUS = 254;
+const USAGE_STATUS = 255;
+const MAX_COUNT_STATUS = 250;  // Higher values have other meanings, and the OS wraps at 256
+
+let currentInput;  // Label of the input that we are working on
+
+/**
+ * For when we could not do what the user asked, as opposed to having rejected the user's source.
+ * We never call process.exit() after writing output, because that discards whatever has not yet
+ * been delivered to a pipe.
+ */
+const reportFailure = err => {
+    const isExpected = err instanceof Error && err.constructor.name === "AppErr";
+    console.error(isExpected ? `AppErr: ${err.message}` : err);
+    console.error(currentInput === undefined ? "snLint failed.  The run is incomplete." :
+      `snLint failed while linting '${currentInput}'.  The run is incomplete.`);
+    process.exitCode = FAILURE_STATUS;
+};
+// Must precede the 'require's, so that a missing module isn't mistaken for rejected source
+process.on("uncaughtException", reportFailure);
+process.stdout.on("error", err => {  // Reader went away, so there's no point in continuing
+    reportFailure(`Can't write to stdout: ${err.message}`);
+    process.exit();
+});
+
+const { AppErr, getAppVersion, isPlainObject } =
   require("@admc.com/apputil");
 const { z } = require("zod");
 const joi = require("joi");
@@ -86,7 +111,8 @@ is passed to eslint.  (Useful for debugging preprocessing issues).`.replace(/ /g
       type: "string",
   }).
   option("c", {
-      describe: "return code will be Count of rule failures rather than number of errored files.  "
+      describe: "return code will be Count of rule failures rather than number of errored files, "
+        + `but at most ${MAX_COUNT_STATUS}.  `
         + "This switch is implied by -p switch.  The count includes warnings if -r also given.",
       type: "boolean",
   }).
@@ -142,6 +168,7 @@ if (yargsDict.q) console.debug = console.log = console.info = () => {};
 let engine;
 let errorCount = 0;
 let warnCount = 0;
+let rejectionCount = 0;  // The findings that count according to the -r and --max-warnings switches
 let lineCount = 0;
 let fileFailureCount = 0;
 let allTables;
@@ -190,14 +217,14 @@ const transformCodeForESLint = str => {
 };
 
 /**
- * Resolves to the number of rule errors for specified script,
- * or number of rule errors and warnings if strict (r) mode set
+ * Lints the specified script, writes the report, and updates the counts
  */
 async function lintFile(file, table, alt, readStdin=false) {
     /* eslint-disable prefer-rest-params */
     z.tuple([z.string(), z.string(), z.string().optional(),
       z.boolean().optional()]).parse([...arguments]);
     /* eslint-enable prefer-rest-params */
+    currentInput = file;
     console.debug(`file (${file}) table (${table}) alt (${alt})`);
     let baseName = path.basename(file);
     if (table === "sa_pattern") {
@@ -340,17 +367,19 @@ async function lintFile(file, table, alt, readStdin=false) {
     if (process.env.SN_LINT_DUMPCODE) console.warn("Submitting code (between angle brackets):\n<"
           + preppedContent + ">");
     /* eslint-enable prefer-template */
-    const { result, isRejected } = await engine.lint(preppedContent, pseudoPath);
+    const { result, isRejected, tooManyWarnings } = await engine.lint(preppedContent, pseudoPath);
     if (isRejected) fileFailureCount++;
     errorCount += result.errorCount;
     warnCount += result.warningCount;
+    rejectionCount += result.errorCount;
+    if (yargsDict.r || tooManyWarnings) rejectionCount += result.warningCount;
     if (!yargsDict.I) {
         let report = await engine.report(result);
         if (table === "sa_pattern" && result.messages.length > 0)
             report = addGeneratedCode(report, content);
         process.stdout.write(report);
     }
-    return yargsDict.r ? result.warningCount + result.errorCount : result.errorCount;
+    currentInput = undefined;
 }
 
 /**
@@ -391,17 +420,20 @@ function jsFilesInBranch(fsDir) {
     return outputList;
 }
 
-(async function main(...params) {
+/**
+ * @returns Promise for the exit status
+ */
+async function main(...params) {
     z.tuple([]).parse(params);
     if (yargsDict.s) {
         const targRcFile = "sneslintrc.json";
         if (fs.existsSync(targRcFile)) {
             console.error(`Refusing to overwrite existing '${targRcFile}'`);
-            process.exit(255);
+            return USAGE_STATUS;
         }
         fs.copyFileSync(path.join(__dirname, "resources/sneslintrc.json"), targRcFile);
         console.info(`Created file '${targRcFile}'`);
-        process.exit(0);
+        return 0;
     }
     if (yargsDict.g) {
         fs.cpSync(path.join(__dirname, "resources/snglobals"), "snglobals", {
@@ -410,28 +442,28 @@ function jsFilesInBranch(fsDir) {
             force: true,
         });
         console.info("Populated directory 'snglobals'");
-        process.exit(0);
+        return 0;
     }
     if (yargsDict._.length < 1) {
         console.error("You must specify a 'filepath.js' param unless using -g, -h, -s switch");
         yargs.showHelp();
-        process.exit(255);
+        return USAGE_STATUS;
     }
     if (yargsDict.H && yargsDict.I) {
         console.error("Switches -H and -I are mutually exclusive");
         yargs.showHelp();
-        process.exit(255);
+        return USAGE_STATUS;
     }
     if (yargsDict.p && yargsDict._.length > 1) {
         console.error("You must specify just one label path when using -p switch");
         yargs.showHelp();
-        process.exit(255);
+        return USAGE_STATUS;
     }
     if (yargsDict.H && yargsDict._.length > 1) {
         console.error(`I haven't yet implemented generation of a merged HTML report."
 Until I do, run snLint with -H once for each input file to generate it's HTML,
 then merge those HTML files with 'mergeEslintHtml.js'.`);
-        process.exit(255);
+        return USAGE_STATUS;
     }
     let passThru;
     if (yargsDict.L) try {
@@ -439,7 +471,7 @@ then merge those HTML files with 'mergeEslintHtml.js'.`);
     } catch (passThruE) {
         if (!(passThruE instanceof PassThruError)) throw passThruE;
         console.error(passThruE.message);
-        process.exit(255);
+        return USAGE_STATUS;
     }
     if (yargsDict.t && !/^[a-z][\w.]*$/.test(yargsDict.t))
         throw new AppErr(`Target table from -t switch is invalid: ${yargsDict.t}`);
@@ -515,12 +547,10 @@ then merge those HTML files with 'mergeEslintHtml.js'.`);
         passThru,
     });
     if (yargsDict.p) {
-        const retVal = await lintFile(yargsDict._[0],
+        await lintFile(yargsDict._[0],
           yargsDict.t ? yargsDict.t : path.basename(path.dirname(yargsDict._[0])),
           yargsDict.a, true);
-        if (yargsDict.I)
-            process.stdout.write(`${errorCount}\n${warnCount}\n${lineCount}\n`);
-        process.exit(retVal);
+        return finish(rejectionCount);
     }
 
     const files = [];
@@ -544,7 +574,15 @@ then merge those HTML files with 'mergeEslintHtml.js'.`);
     for (const srcFilePath of files)
         await lintFile(srcFilePath,
           yargsDict.t ? yargsDict.t : path.basename(path.dirname(srcFilePath)), yargsDict.a);
+    return finish(yargsDict.c ? rejectionCount : fileFailureCount);
+}
+
+/**
+ * To be called only if every input has been linted
+ */
+function finish(count) {
     if (yargsDict.I) process.stdout.write(`${errorCount}\n${warnCount}\n${lineCount}\n`);
-    process.exit(yargsDict.c ?  // eslint-disable-next-line no-extra-parens
-      (yargsDict.r ? warnCount + errorCount : errorCount) : fileFailureCount);
-})().catch(mkAppThrowableHandler(254));
+    return Math.min(count, MAX_COUNT_STATUS);
+}
+
+main().then(status => { process.exitCode ||= status; }, reportFailure);
