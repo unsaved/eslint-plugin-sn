@@ -1,18 +1,25 @@
-# Plan: 3.21.0 lint result contract and `sys_module` support
+# Plan: 3.21.0 lint result contract, source coordinates and `sys_module` support
 
 Written 2026-12-23 against v3.20.3 (f896c38), ESLint 8.57.1. This is the working plan: do the
-tasks in order and tick them here. Detailed requirements, and the R01-R30 regression cases
-cited below, are in the requirements packet (not in git):
-`local/eslint-plugin-sn-implementation-transfer-2026-12-23.md`. Where the two differ, this
-plan wins. Keep organization-specific details out of this file: `doc/` is public and ships to npm.
+tasks in order and tick them here. Detailed requirements and regression cases are in two files that
+are not in git:
+
+- **Packet:** `local/eslint-plugin-sn-implementation-transfer-2026-12-23.md` (cases R01-R30)
+- **Addendum:** `local/eslint-plugin-sn-addendum-01-coordinates-prb1971520-2026-12-23.md` (cases
+  C01-C16, D01-D04). It overrides the packet, including the packet's deferral of coordinate work.
+
+Where they differ from this plan, this plan wins. Keep organization-specific details out of this
+file: `doc/` is public and ships to npm.
 
 ## 1. Goal
 
 `snLint` must reliably distinguish **rejected source** from **a lint run that failed**, in every
-output mode. Also add `sys_module` (server ESM) linting and correct the docs.
+output mode, and must report findings against the **user's real file name, line and column**, not
+those of the preprocessed code. Also add `sys_module` (server ESM) linting, announce the scheduled
+PRB1971520 correction in the README, and correct the other docs.
 
-Not in this release: ESLint 10, flat config, ESM conversion of this module, coordinate mapping,
-TypeScript/Fluent/XML, and any change to the downstream uploader.
+Not in this release: ESLint 10, flat config, ESM conversion of this module, a public offset-map or
+JSON output format, TypeScript/Fluent/XML, and any change to the downstream uploader.
 
 ## 2. Decisions (owner, 2026-12-23)
 
@@ -23,12 +30,15 @@ TypeScript/Fluent/XML, and any change to the downstream uploader.
    usage error.
 3. **Count exit codes are capped at 250.** Reports and `-I` still give exact totals.
 4. **Release as 3.21.0 on ESLint 8**, before the ESLint 10 upgrade.
+5. **Source coordinates and the PRB1971520 notice are required in 3.21.0.** Neither may be deferred
+   without the owner's approval.
 
 Defaults chosen in this plan (change them if you disagree):
 
 - `sys_module` has one alt, `scoped-es12`, which is therefore its default.
 - `-H` with input that expands to several files is rejected. Merging waits for ESLint 10 work.
 - Code-line totals for empty or comment-only source become 0 (now 1).
+- Findings inside code that `snLint` generated or rewrote follow the policy in §5.
 
 ## 3. Exit codes
 
@@ -64,15 +74,60 @@ Defaults chosen in this plan (change them if you disagree):
 
 Also found:
 
+- Reported positions are wrong wherever preprocessing changed the text:
+
+  | Script (table, alt) | Reported | Actual |
+  |---|---|---|
+  | Script Include class, first line (`scoped-es12`) | 1:95 | 1:31 |
+  | Client `onLoad`, first line (`iso`) | 1:84 | 1:21 |
+  | `sp_widget.client_script`, first line | 1:35 | 1:20 |
+  | `sys_ux_client_script` arrow function, first line | 1:35 | 1:9 |
+  | `sysauto_script` (`global`), after `const` on the line | 2:16 | 2:18 |
+  | Same, after a multi-line template literal | 4:3 | 4:5 |
+  | Same, inside and after a two-line arrow body | 6:34, 7:5 | 7:9, 8:5 |
+
+  Lines after an inline insertion are already right and must stay so. The last row shows
+  that legacy rewrites can shift line numbers too, for the rest of the file.
+- Reports name the pseudo-path (`sys_script_include/scoped-es12/Testing.js`), not the user's file.
 - Running `snLint.js` straight from this checkout can't resolve the plugin, because ESLint looks
   for it by package name. Task 4 should fix that. Until then, test an installed copy.
 - Not reproduced, from reading the code: a failing top-level `require` exits 1 (Node's default),
   and `process.exit()` right after `stdout.write()` can truncate piped output.
 
-## 5. Testing strategy
+## 5. Source coordinate design (addendum §2)
+
+Original text → preprocessing with a private edit map → ESLint findings → findings corrected to
+the original → `stylish`/`html` formatter.
+
+- **One map per input,** in a new internal module `lib/SourceMap.js`. It holds the current text as
+  ordered segments, each either *copied* from an original offset or *generated*. Every
+  preprocessing step edits through it, recording the edit as it is made. Because segments always
+  refer to the original, multi-stage edits compose without adding offsets across stages.
+- **Offsets** are zero-based UTF-16, spans half-open. Convert ESLint's line/column to an offset
+  using the preprocessed text, map it, then convert back using the original's line starts. Use
+  ESLint's own line breaks (LF, CRLF, CR, U+2028, U+2029), and account for its BOM removal.
+- **Map start and end separately.** Never add an end that ESLint didn't give, and never publish an
+  inverted range.
+- **Copied text maps exactly,** including code inside a rewritten arrow function's body.
+- **Generated or rewritten text has no exact position.** Report the start of the original construct
+  that caused the edit, drop the end, and append `[approximate position]` to the message. With no
+  such construct, report at file level with the same kind of note. Never drop a finding.
+- **Correct once, before formatting,** so text and HTML always agree. Rule, severity, totals and
+  exit status don't change. Remove `fix` and `suggestions`, whose ranges refer to preprocessed text.
+  Set the result's `source` to the original text.
+- **Names:** reports show the path as the user gave it, or the `-p` label. The pseudo-path is still
+  what ESLint uses to pick configuration, and is still shown by `-d`.
+- **A map inconsistency is an internal error (254),** never a silently wrong position.
+- **Accepted limit:** `sa_pattern` extracts and unescapes blocks, so its positions may stay
+  approximate. If so, say so in the report and the README. Other legacy rewrites are expected to
+  be exact outside the rewritten tokens; record any exception found.
+
+Nothing about the map is exposed to callers, and no caller needs to adjust positions.
+
+## 6. Testing strategy
 
 **A. Unit tests, this repo (`test/`).** Rule tests, plus tests for new pure functions
-(exit-code calculation, `-L` parsing, result classification).
+(exit-code calculation, `-L` parsing, result classification, and the source map).
 
 **B. External tests, `@admc.com/eslintplugin-sn-test` (`../eslintplugin-sn-test`).** This is the
 acceptance suite. It runs the *installed package's* `snLint` as a user would.
@@ -86,7 +141,11 @@ acceptance suite. It runs the *installed package's* `snLint` as a user would.
   each case with its R-number. `test/.gitignore` ignores only the numeric directories, so
   these are committed.
 - *Report baseline:* save the 3.20.3 text report for every existing sample, then compare after the
-  in-process change. Exit status alone wouldn't reveal a changed rule or line number.
+  in-process change. Exit status alone wouldn't reveal a changed rule or line number. After
+  the coordinate work, only file names, positions and the approximate-position note may differ;
+  review those differences, then save a new baseline.
+- *Coordinate cases:* in the contract suite, check exact line and column numbers in text and HTML.
+  Work out expected numbers by hand from the sample, never by running the mapper.
 
 **Three gates, using B each time:**
 
@@ -105,7 +164,7 @@ npm run setup                                  # test project, after adding samp
 npx mocha --recursive --parallel --jobs 6      # test project; 242 pass, 45 s at baseline
 ```
 
-## 6. Tasks
+## 7. Tasks
 
 One commit per task or less: failing test, fix, green suite, tick. Start a fresh session at each
 group heading.
@@ -142,43 +201,68 @@ group heading.
 
 R11 (child launch, signal, buffer failures) no longer applies once there is no child process.
 
-### Group 3: `sys_module` (packet §5C)
+### Group 3: source coordinates (addendum §2, design in §5)
 
-- [ ] **8. Profile in `exports.js`:** add to `ootbTables` and the regular server-side rules, with
+Start only when Group 2's baseline compare is clean, so that position changes can be told apart
+from accidental ones.
+
+- [ ] **8. Failing cases first:** the §4 position table and C02-C14 in the contract suite.
+- [ ] **9. `lib/SourceMap.js` with unit tests:** insertion, deletion, replacement, several stages,
+  edit boundaries, EOF, LF/CRLF, BOM, tabs and astral characters. *Done:* C04-C07 at unit level.
+- [ ] **10. Route every preprocessing step through the map:** Script Include and client directive
+  insertions, widget and `sys_ux_*` wrappers and suffixes, the appended UI Action call, the
+  `const`/template/arrow rewrites, and `sa_pattern`. *Done:* the text sent to ESLint is identical to
+  before for every existing sample.
+- [ ] **11. Correct results and names before formatting.** Check `mergeEslintHtml.js` with the new
+  output, and the generated-code listing for `sa_pattern`. *Done:* C02-C16 pass in text and HTML,
+  R05, R06, R13, R16 and R30 still pass, and the baseline differences are reviewed.
+
+### Group 4: `sys_module` (packet §5C)
+
+- [ ] **12. Profile in `exports.js`:** add to `ootbTables` and the regular server-side rules, with
   `sourceType: "module"`. `scoped-es12` already gives ES2022 and skips text preprocessing.
   Add no IIFE, filename/export or injected-variable rules, and no Node or browser globals.
-- [ ] **9. Samples in the test project:** `0scripts/scoped-es12/sys_module/` (named and default
+- [ ] **13. Samples in the test project:** `0scripts/scoped-es12/sys_module/` (named and default
   exports, aliased imports, local helper, `import { gs } from "@servicenow/glide"`),
   `1scripts/` (syntax error, undefined identifier, `gs.log`, sysid, unchecked GlideRecord),
-  and `254scripts/global/sys_module/`. Include a custom-table override. *Done:* R21, R22, R25.
+  and `254scripts/global/sys_module/`. Include a custom-table override. *Done:* R21, R22, R25, and
+  C01: positions are unchanged for modules.
 
-### Group 4: docs (packet §5D)
+### Group 5: docs (packet §5D, addendum §3)
 
-- [ ] **10. CLI help:** remove the nonexistent `-T`, correct `eslint-plugin-rc` in messages, and
+- [ ] **14. CLI help:** remove the nonexistent `-T`, correct `eslint-plugin-rc` in messages, and
   document exit codes and the `-L` subset.
-- [ ] **11. `doc/README.md`,** then `npm run toc`:
+- [ ] **15. `doc/README.md`,** then `npm run toc`:
   - Add `sys_module`, exit codes and the `-L` subset.
   - Replace "All server and MID scripts are evaluated with ES5".
   - Fix `globa-es12`, `iso_global_es12` and the repeated `global-es12[^n]` entries.
   - Reconcile notes `[^o]` and `[^p]` on UI Actions.
   - The table lists `global-es12` for `sys_atf_step_config.description_generator`, but the code
     allows only `global`. Correct the doc, not the code.
-  - PRB1971520: keep the caveat. Change it only when the owner supplies the fixed release.
-- [ ] **12. Other docs:** `CLAUDE.md` (no more `eslint --stdin`), the test project's README
+  - Real file names and positions in reports, including the approximate-position note.
+- [ ] **16. PRB1971520 notice (required)** in `doc/README.md`, using the wording in addendum §3.4,
+  merged into the existing caveat. Say that a correction is *scheduled*, not delivered. Keep the
+  affected list, with `sysauto_script.script` prominent and `.condition` excluded, and keep the
+  runtime restrictions. Add the exact release only if the owner supplies it; don't wait for it.
+  Don't name the owner's organization. *Done:* D01-D04, in both READMEs.
+- [ ] **17. Other docs:** `CLAUDE.md` (no more `eslint --stdin`), the test project's README
   (tarball method, contract suite), and `eslint10-upgrade-plan.md` (what this release finished).
 
-### Group 5: release
+### Group 6: release
 
-- [ ] **13. Gate 2** on the final tarball, on Node 24 and 26, plus a global install into a temporary
-  prefix (R26). Review the tarball's file list.
-- [ ] **14. Publish 3.21.0** (owner authorizes), then **gate 3**.
-- [ ] **15. Handback report** (packet §8) in `local/`: evidence, versions, exit-code contract, and
+- [ ] **18. Gate 2** on the final tarball, on Node 24 and 26, plus a global install into a temporary
+  prefix (R26). Review the tarball's file list, and check that it has `lib/SourceMap.js` and the
+  PRB1971520 notice (C16, D01).
+- [ ] **19. Publish 3.21.0** (owner authorizes), then **gate 3**.
+- [ ] **20. Handback report** (packet §8, addendum §6) in `local/`: evidence, a
+  before/after position report, any remaining position limits, versions, exit-code contract, and
   the dependency refresh the downstream uploader needs. It resolves its own nested copy of this
   plugin, so updating a global install isn't enough.
 
-## 7. Open items (none block starting)
+## 8. Open items (none block starting)
 
-- PRB1971520: exact fixed release, from the owner's support case.
+- PRB1971520: exact fixed release, from the owner's support case. The notice ships without it if
+  necessary.
 - Callers outside this workstation that use `-L`, or exact exit counts over 250. The local
   uploader uses neither.
 - The bugs listed in §8 of `eslint10-upgrade-plan.md` (UI Action logging, `sys_ws_operation` glob)
