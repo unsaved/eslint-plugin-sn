@@ -100,8 +100,16 @@ Also found:
   wrongly accepts `current`.
 - Running `snLint.js` straight from this checkout can't resolve the plugin, because ESLint looks
   for it by package name. Task 4 should fix that. Until then, test an installed copy.
-- Not reproduced, from reading the code: a failing top-level `require` exits 1 (Node's default),
-  and `process.exit()` right after `stdout.write()` can truncate piped output.
+- Found while writing the contract suite:
+  - **Piped reports over 64 KB are cut off**, text and HTML, with a normal exit status, because of
+    `process.exit()` right after `stdout.write()`. This affects anything that captures `-H` output.
+  - A module missing at startup exits 1, like rejected source.
+  - An `.eslintignore` in the working directory that matches the script makes it pass unchecked.
+  - An `eslint.config.js` in the working directory stops ESLint: 1, or 0 with `-c`.
+  - `-d` writes to stdout, which corrupts `-I` output.
+  - A rule that throws, an unknown rule and an invalid `ecmaVersion` all look like rejected source.
+  - `-I` counts `//` comment-only lines as code, though the help says they are omitted. Block
+    comments are omitted correctly. See §8.
 
 ## 5. Source coordinate design (addendum §2)
 
@@ -171,12 +179,13 @@ acceptance suite. It runs the *installed package's* `snLint` as a user would.
 npm test                                       # this repo; 237 pass at baseline
 npm run lint                                   # either project: lints its own code, not samples
 npm run setup                                  # test project, after adding samples
-npm test                                       # test project; 242 pass, about 45 s (*)
+npm test                                       # test project; 378 pass, 98 fail, 1 skipped (*)
+npm run test:contract                          # test project; just the contract suite, 45 s
 npm run baseline                               # test project; 0 of 245 samples differ, 36 s
 ```
 
-(*) Plus the three `clone_cleanup_script` tests, which fail until task 15. Expect 242 passing and 3
-failing until then.
+(*) Expected failures on 3.20.3: 95 contract cases tagged `[bug in 3.20.3]`, and the three
+`clone_cleanup_script` tests, which wait for task 15. Any other failure is a regression.
 
 ## 7. Tasks
 
@@ -192,9 +201,10 @@ condition for checking it.
 - [x] **2. Report baseline** in the test project, captured from 3.20.3, with a compare script.
   *Done when:* comparing 3.20.3 to itself is clean. (Finished 2026-12-24: `reportBaseline.js`. It
   also compares exit values and the preprocessed code sent to ESLint, which task 10 needs.)
-- [ ] **3. Contract suite** in the test project. R01-R10, R12-R20, R23, R25-R30. *Done when:* cases
+- [x] **3. Contract suite** in the test project. R01-R10, R12-R20, R23, R25-R30. *Done when:* cases
   for the §4 bugs fail on 3.20.3, the "already right" cases pass, and nothing else fails
-  unexplained.
+  unexplained. (Finished 2026-12-24: 232 cases. All 95 failures are tagged `[bug in 3.20.3]`, and
+  no tagged case passes. The 256-failed-files case is skipped until ESLint runs in-process.)
 
 ### Group 2: result contract (`snLint.js`)
 
@@ -320,6 +330,8 @@ from accidental ones.
 
 ## 8. Open items (none block starting)
 
+- `-I` line counts: should `//` comment-only lines be omitted, as the help says? That would lower
+  the totals users see now.
 - PRB1971520: ATF generator test (task 16a).
 - Hooking lint into the toolbar of the platform's background-script page is instance-side work, not
   part of this module. It can call `snLint -t background`.
