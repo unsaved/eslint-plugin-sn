@@ -187,12 +187,12 @@ acceptance suite. It runs the *installed package's* `snLint` as a user would.
 npm test                                       # this repo; 320 pass
 npm run lint                                   # either project: lints its own code, not samples
 npm run setup                                  # test project, after adding samples
-npm test                                       # test project; 416 pass, 230 fail, 1 skipped (*)
+npm test                                       # test project; 419 pass, 233 fail, 1 skipped (*)
 npm run test:contract                          # test project; just the contract suite, 70 s
 npm run baseline                               # test project; 107 of 245 samples differ (*)
 ```
 
-(*) Expected failures on 3.20.3: 227 contract cases tagged `[bug in 3.20.3]`, and the three
+(*) Expected failures on 3.20.3: 230 contract cases tagged `[bug in 3.20.3]`, and the three
 `clone_cleanup_script` tests, which wait for task 15. Any other failure is a regression. The
 "large piped report" case depends on timing, and may pass on 3.20.3 if the computer is busy.
 
@@ -276,7 +276,7 @@ from accidental ones.
   file names changed, and 2 of 110 findings moved, both to the right position. New baseline saved.)
 - [x] **11a. False findings that preprocessing causes.** *Done when:* the failing cases pass, and
   findings in the baseline don't change. (Finished 2026-12-25:
-  `test/contract/falseFindings-test.js`, 47 cases. These valid scripts are now accepted.)
+  `test/contract/falseFindings-test.js`, 53 cases. These valid scripts are now accepted.)
   - `sys_ux_*` function expressions, `(function(a) { ... })`, got a "Missing semicolon" warning if
     on one line, without final newline, with CRLF line breaks, or with a comment or blank line at
     the end.
@@ -284,6 +284,7 @@ from accidental ones.
     `no-unused-expressions` error.
   - In legacy code, arrow functions without params or braces, like `() => 1`, got two errors about
     `undefined`.
+  - Client UI Actions that start with a `//` comment got an "is defined but never used" error.
 
   The directives are now block comments right next to the code, not line comments at line ends.
 
