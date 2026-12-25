@@ -262,21 +262,25 @@ from accidental ones.
   edit boundaries, EOF, LF/CRLF, BOM, tabs and astral characters. *Done when:* C04-C07 at unit
   level. (Finished 2026-12-25: 60 tests. Nothing uses the module until task 10. A position from
   ESLint that isn't in the preprocessed text becomes file-level with the note, not a failure.)
-- [ ] **10. Route every preprocessing step through the map:** Script Include and client directive
+- [x] **10. Route every preprocessing step through the map:** Script Include and client directive
   insertions, widget and `sys_ux_*` wrappers and suffixes, the appended UI Action call, the
   `const`/template/arrow rewrites, and `sa_pattern`. *Done when:* the text sent to ESLint is
-  identical to before for every existing sample.
+  identical to before for every existing sample. (Finished 2026-12-25: `lib/preprocess.js`. It
+  was also compared to the old code with every sample as each kind of table, and with random code.
+  The only difference is for `const const`, which is a syntax error anyway.)
 - [ ] **11. Correct results and names before formatting.** Remove the summary line about `--fix`,
   because `snLint` has no such option. Check `mergeEslintHtml.js` with the new
   output, and the generated-code listing for `sa_pattern`. *Done when:* C02-C16 pass in text and
   HTML, R05, R06, R13, R16 and R30 still pass, and the baseline differences are reviewed.
 
-- [ ] **11a. False "Missing semicolon" warnings.** `sys_ux_*` function expressions like
-  `(function(a) { ... })` get this warning if they are on one line or have no final newline. Adding
-  the semicolon violates `single-fn`, so users can't satisfy both. The code that should disable
-  `semi` for these doesn't match them. Do this after task 11, because it changes lint results.
-  Failing cases first, for one line and for no final newline. *Done when:* those pass, and the
-  baseline differs only by this warning.
+- [ ] **11a. False findings that preprocessing causes.** Do this after task 11, because it changes
+  lint results. Failing cases first. *Done when:* those pass, and the baseline differs only by the
+  findings below.
+  - `sys_ux_*` function expressions like `(function(a) { ... })` get a "Missing semicolon" warning
+    if they are on one line or have no final newline. Adding the semicolon violates `single-fn`, so
+    users can't satisfy both. The code that should disable `semi` for these doesn't match them.
+  - In legacy code, an arrow function without params or braces, like `() => 1`, becomes
+    `function(undefined) { return 1; }`. That gets two errors, so valid code is rejected.
 
 ### Group 4: script types and platform versions (packet §5C, owner requests 2026-12-24)
 

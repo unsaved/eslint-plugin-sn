@@ -33,7 +33,9 @@ const { z } = require("zod");
 const joi = require("joi");
 const strip = require("strip-comments");
 const LintEngine = require("./lib/LintEngine");
+const SourceMap = require("./lib/SourceMap");
 const { parsePassThru, PassThruError } = require("./lib/parsePassThru");
+const { prepareForTable, rewriteModernSyntax } = require("./lib/preprocess");
 
 const RCFILE = "sneslintrc.json";
 const NO_PREPROCESS_FILES = [  // In addition to *.client_script
@@ -172,49 +174,7 @@ let rejectionCount = 0;  // The findings that count according to the -r and --ma
 let lineCount = 0;
 let fileFailureCount = 0;
 let allTables;
-const ALLOW_DEFINE_CMT = "/* eslint-disable-line no-redeclare, no-unused-vars, max-len */";
-const RAWFN_TEST_PAT = /^function {0,2}[(]/; // MCE editor allows no whitespace variants or comments
-const RAWFN_SUB_PAT = /function {0,2}[(]/;  // ditto
-const RAWFNCMT_SUB_PAT = /\bfunction\s*[(].*/;  // Allow for comments before substitution
-const ENTIREFN_TEST_PAT = /^\s*function\s*[(][\s\S]+[}]\s*$/;  // We strip comments and ws before
-const UNUSEDFNEXPR_1L_TEST_PAT = /^\s*[(]\s*function\s*[(].*[}][ \t\r]*(?:\n|$)/;
-const UNUSEDFNEXPR_TEST_PAT = /^\s*[(]\s*function\s*[(]/;
-const UNUSEDFNEXPR_SUB_PAT = /[(]\s*function\s*[(].*/;
-const UNUSEDAREXPR_1L_TEST_PAT =
-/^\s*(?:[(][^)]*[)]|\w+)[ \t]*=>[ \t]*[{].*[}][ \t\r]*(?:\n|$)|^\s*[(][^)]*[)][ \t]*=>[ \t]*[^\s{]/;
-const UNUSEDAREXPR_TEST_PAT = /^\s*(?:[(][^)]*[)]|\w+)\s*=>/;
-const UNUSEDAREXPR_SUB_PAT = /(?:[(][^)]*[)]|\w+)[ \t]*=>.*/;
 const RM_WHITESPACE_RE = /^(?=\n)$|^\s*|\s*$|\n\n+/gm;
-
-/**
- * Important limitation to the preprocessing here.  The substitutions are done to the
- * comment-full code and does substitions inside of quoted strings (so that line numbers don't
- * get hopelessly scrambled).
- * This can cause serious mistakes if a comment or string contains an unbalanced book-end,
- * for example a single backtick.
- * Also, we don't have access to an AST processor and are just doing replacements on a simple
- * string.  We can't handle complex nested expressions without a proper parser.
- */
-const transformCodeForESLint = str => {
-    let transformed = str;
-
-    if (transformed.indexOf('const ') !== -1)
-        transformed = transformed.replace(/(;|^|\s)const(\s)/g, "$1var$2");
-
-    transformed = transformed.replace(/(?<!\\)`[\s\S]+?(?<!\\)`/g,
-      // eslint-disable-next-line prefer-template
-      match => '"BACKTICK_REPLACEMENT"' + match.replace(/[^\n]/g, ''));
-
-    if (transformed.indexOf('=>') !== -1)
-        transformed = transformed.replace(  // eslint-disable-next-line max-len
-            /([=(\s,])(?:\(([^()]*)\)|(\w+))\s*=>\s*(?!\s*\{)((?:[^()[\]]|\([^()]*\)|\[[^[\]]*\])+?)(?=\s*\)|;|,)/g,
-            (_dummyMatch, prefix, params1, params2, body) =>
-              `${prefix}function(${params1 || params2}) { return ${body.trim()}; }`).
-          replace(/([=(\s])\(([^()]*)\)\s*=>\s*\{/g, '$1function($2) {').  // (...) => {
-          replace(/([=(\s])(\w+)\s*=>\s*\{/g, '$1function($2) {');  // word => {...
-
-    return transformed;
-};
 
 /**
  * Lints the specified script, writes the report, and updates the counts
@@ -237,7 +197,7 @@ async function lintFile(file, table, alt, readStdin=false) {
     // objName is for custom interrogation of scriptlet to support special handling for
     // class or function definitions:
     const objName = baseName.replace(/[.][^.]+$/, "").replace(/^.+[.]/, "");
-    let content = fs.readFileSync(readStdin ? 0 : file, "utf8");
+    const content = fs.readFileSync(readStdin ? 0 : file, "utf8");
     if (!(table in allTables)) throw new AppErr(`Unsupported table: ${table}`);
     if (alt === undefined) alt = allTables[table][0];
     if (!allTables[table].includes(alt))
@@ -247,127 +207,16 @@ async function lintFile(file, table, alt, readStdin=false) {
     const justCode = strip(content.replace(/\r/g, "").trim().replace(RM_WHITESPACE_RE, ""));
     // Stripping a "//" comment leaves an empty line behind
     lineCount += justCode.split("\n").filter(line => line.trim()).length;
-    /* eslint-disable prefer-template */
-    if (table === "sp_widget.client_script") {
-        // For widget client scripts, allow non-invoked anonymous function definition, if
-        // it's the first thing in the scriptlet.
-        /* TODO:  Attempt to insert ; after the function definition rather that at very end.
-         * Very difficult if not unfeasible to do without an AST library.
-         * Without this, this hack gives false positive if there are root-level statements
-         * between the function definition and bottom of script. */
-        if (RAWFN_TEST_PAT.test(justCode)) {
-            // 'api.controller=function(...' is what you get with OOTB boilerplate.
-            content = content.replace(RAWFN_SUB_PAT, "api.controller=function(") + ";\n";
-            console.warn("Inserted dummy assignment before Angular anonymous function");
-        }
-    } else if (table === "sa_pattern") {
-        const jsCodeBlocks = [];
-        content.replace(/\t/g, "    ").replace(/\r/g, "").
-          replace(/^\s*name = "([^"]+)"[\S\s]+?^\s*eval [{]"javascript: (|[\S\s]+?[^\\])"[}]/gm,
-            (_dummy, g1, g2) => {
-              jsCodeBlocks.push("function fn" + (jsCodeBlocks.length + 1)
-                + g1.replace(/[^\w]/g, "") + "() { // eslint-disable-line no-unused-vars\n"
-                + g2.replace(/\\"/g, '"').replace(/\\\\/g, "\\") + "\n}\n");
-              return "<DUMMY>";  // Our goal is not to replace anything but to extract
-          });
-        content = jsCodeBlocks.join("\n");
-    // Following case must be before the other *_script_include case:
-    } else if (table.startsWith("sys_ux_")) {
-        // For UIB client scripts, allow incomplete traditional anonymous function definition,
-        // if it's the first thing in the scriptlet.
-        if (ENTIREFN_TEST_PAT.test(justCode)) {
-            content = content.replace(RAWFNCMT_SUB_PAT,
-              "($&  // eslint-disable-line no-unused-expressions, max-len") +
-              "\n)  // eslint-disable-line semi\n";
-            console.warn("Wrapped incomplete anonymous function");
-        } else if (UNUSEDFNEXPR_1L_TEST_PAT.test(justCode)) {
-            content = content.replace(UNUSEDFNEXPR_SUB_PAT,
-              "$&  // eslint-disable-line no-unused-expressions, max-len, semi");
-            console.warn("Inserted 1L unused-expr comment directive within anony function def.");
-        } else if (UNUSEDFNEXPR_TEST_PAT.test(justCode)) {
-            //console.warn(`£${justCode}>`);
-            content = content.replace(
-              UNUSEDFNEXPR_SUB_PAT, "$&  // eslint-disable-line no-unused-expressions, max-len");
-            const segments = content.split(/[}]\s*[)]\s*\n/);
-            if (segments.length > 0)
-                content = content.slice(0, -segments[segments.length-1].length -1) +
-                  "  // eslint-disable-line semi, max-len\n" + segments[segments.length-1];
-            console.warn("Inserted ML unused-expr comment directive within anony function def.");
-            //console.warn(`<${content}>`);
-        } else if (UNUSEDAREXPR_1L_TEST_PAT.test(justCode)) {
-            content = content.replace(UNUSEDAREXPR_SUB_PAT,
-              "$&  // eslint-disable-line no-unused-expressions, max-len, semi");
-            console.warn("Inserted 1L unused-expr comment directive within anony arrow fn def.");
-        } else if (UNUSEDAREXPR_TEST_PAT.test(justCode)) {
-            // Impossible to find end of code (before possible end comments) to effectively insert
-            // a more narrow disable-semi directive, so we're forced to disable 'semi' globally:
-            content = "/* eslint-disable semi */ " + content.replace(
-              UNUSEDAREXPR_SUB_PAT, "$&  // eslint-disable-line no-unused-expressions, max-len");
-            console.warn("Inserted ML unused-expr comment directive within anony arrow fn def.");
-        }
-    } else if (table === "sp_widget.link") {
-        // For Widget link scripts, allow incomplete anonymous function definition,
-        // if it's the first thing in the scriptlet.
-        // TODO:  Don't need to append semi-colons at end here????
-        if (ENTIREFN_TEST_PAT.test(justCode)) {
-            content = content.replace(RAWFNCMT_SUB_PAT,
-              "($&  // eslint-disable-line no-unused-expressions, max-len") +
-              "\n)  // eslint-disable-line semi\n";
-            console.warn("Wrapped incomplete anonymous function");
-        } else if (UNUSEDAREXPR_1L_TEST_PAT.test(justCode)) {
-            content = content.replace(UNUSEDAREXPR_SUB_PAT,
-              "$&  // eslint-disable-line no-unused-expressions, max-len, semi");
-            console.warn("Inserted 1L unused-expr comment directive within anony arrow fn def.");
-        } else if (UNUSEDAREXPR_TEST_PAT.test(justCode)) {
-            // Impossible to find end of code (before possible end comments) to effectively insert
-            // a more narrow disable-semi directive, so we're forced to disable 'semi' globally:
-            content = "/* eslint-disable semi */ " + content.replace(
-              UNUSEDAREXPR_SUB_PAT, "$&  // eslint-disable-line no-unused-expressions, max-len");
-            console.warn("Inserted ML unused-expr comment directive within anony arrow fn def.");
-        }
-    } else if (objName && /^[a-z_]\w*/i.test(objName) && table.endsWith("_script_include")) {
-        if (new RegExp("\\b" + objName + "\\s*=[^~=<>]").test(content)) {
-            content = content.replace(
-              new RegExp("\\b" + objName + "(\\s*=[^~=<>])"), `${objName} ${ALLOW_DEFINE_CMT}$1`);
-            console.warn("Inserted comment directives within SI object assignment");
-        } else if (new RegExp("\\bfunction\\s+" + objName + "\\s*[(]").test(content)) {
-            content = content.replace(
-              new RegExp("\\bfunction(\\s+)" + objName + "(\\s*)[(]"),
-                `function$1${objName} ${ALLOW_DEFINE_CMT}$2(`);
-            console.warn("Inserted comment directives within SI function definition");
-        } else if (new RegExp("\\bclass\\s+" + objName + "\\s*[{]").test(content)) {
-            content = content.replace(new RegExp("\\bclass(\\s+)" + objName + "(\\s*)[{]"),
-                `class$1${objName} ${ALLOW_DEFINE_CMT}$2{`);
-            console.warn("Inserted comment directives within SI function definition");
-        } else if (new RegExp("\\bclass\\s+" + objName
-          + "\\s+extends\\s+\\S+\\s*[{]").test(content)) {
-            content = content.replace(new RegExp("\\bclass(\\s+)" + objName
-              + "(\\s+extends\\s+\\S+\\s*)[{]"), `class$1${objName} ${ALLOW_DEFINE_CMT}$2{`);
-            console.warn("Inserted comment directives within SI function definition");
-        }
-    } else if (["catalog_script_client", "sys_script_client"].includes(table)
-      && /\bfunction\s+on[A-Z]\w+\s*[(]/.test(content)) {
-        content = content.replace(  // eslint-disable-next-line prefer-arrow-callback
-          /\bfunction\s+on[A-Z]\w+\s*[(]/, function(m) { return m + ALLOW_DEFINE_CMT; });
-        console.warn("Inserted arrow comment directives within client function definition");
-    } else if (table.startsWith("sys_ui_action.") && !["global", "scoped-es5"].includes(alt)) {
-        const ex = /^function\s*(\w+)/.exec(justCode);
-        if (ex) {
-            content += `\n${ex[1]}();  // eslint-disable-line @admc.com/sn/immediate-iife\n`;
-            console.warn("Appended dummy client function invocation");
-        }
-    }
-    /* eslint-enable prefer-template */
-    const preppedContent =
-      ["noniso", "iso", "scoped-es12", "global-es12"].includes(alt) ||
+    const map = new SourceMap(content);
+    prepareForTable(map, { table, alt, objName, justCode });
+    const generatedCode = map.text;
+    if (!(["noniso", "iso", "scoped-es12", "global-es12"].includes(alt) ||
       alt.includes("es12") && baseName.endsWith("-condition.js") ||
-      table.includes("client_script") || NO_PREPROCESS_FILES.includes(table) ?
-        content : transformCodeForESLint(content);
-    /* eslint-disable prefer-template */
-    if (process.env.SN_LINT_DUMPCODE) console.warn("Submitting code (between angle brackets):\n<"
-          + preppedContent + ">");
-    /* eslint-enable prefer-template */
-    const { result, isRejected, tooManyWarnings } = await engine.lint(preppedContent, pseudoPath);
+      table.includes("client_script") || NO_PREPROCESS_FILES.includes(table)))
+        rewriteModernSyntax(map);
+    if (process.env.SN_LINT_DUMPCODE)
+        console.warn(`Submitting code (between angle brackets):\n<${map.output}>`);
+    const { result, isRejected, tooManyWarnings } = await engine.lint(map.output, pseudoPath);
     if (isRejected) fileFailureCount++;
     errorCount += result.errorCount;
     warnCount += result.warningCount;
@@ -376,7 +225,7 @@ async function lintFile(file, table, alt, readStdin=false) {
     if (!yargsDict.I) {
         let report = await engine.report(result);
         if (table === "sa_pattern" && result.messages.length > 0)
-            report = addGeneratedCode(report, content);
+            report = addGeneratedCode(report, generatedCode);
         process.stdout.write(report);
     }
     currentInput = undefined;
