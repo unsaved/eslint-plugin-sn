@@ -187,18 +187,18 @@ acceptance suite. It runs the *installed package's* `snLint` as a user would.
 npm test                                       # this repo; 320 pass
 npm run lint                                   # either project: lints its own code, not samples
 npm run setup                                  # test project, after adding samples
-npm test                                       # test project; 398 pass, 201 fail, 1 skipped (*)
+npm test                                       # test project; 416 pass, 230 fail, 1 skipped (*)
 npm run test:contract                          # test project; just the contract suite, 70 s
 npm run baseline                               # test project; 107 of 245 samples differ (*)
 ```
 
-(*) Expected failures on 3.20.3: 198 contract cases tagged `[bug in 3.20.3]`, and the three
+(*) Expected failures on 3.20.3: 227 contract cases tagged `[bug in 3.20.3]`, and the three
 `clone_cleanup_script` tests, which wait for task 15. Any other failure is a regression. The
 "large piped report" case depends on timing, and may pass on 3.20.3 if the computer is busy.
 
 To run the contract suite or the baseline compare against this checkout, set `SN_PLUGIN_DIR` to
 its directory. Since task 11 neither shows any failure or difference. The saved baseline is
-of this checkout as of task 11, so 3.20.3 differs from it.
+of this checkout as of task 11a, so 3.20.3 differs from it.
 
 ## 7. Tasks
 
@@ -274,14 +274,18 @@ from accidental ones.
   HTML, R05, R06, R13, R16 and R30 still pass, and the baseline differences are reviewed.
   (Finished 2026-12-25. All 114 coordinate cases pass against a packed tarball. In the baseline, 107
   file names changed, and 2 of 110 findings moved, both to the right position. New baseline saved.)
-- [ ] **11a. False findings that preprocessing causes.** Do this after task 11, because it changes
-  lint results. Failing cases first. *Done when:* those pass, and the baseline differs only by the
-  findings below.
-  - `sys_ux_*` function expressions like `(function(a) { ... })` get a "Missing semicolon" warning
-    if they are on one line or have no final newline. Adding the semicolon violates `single-fn`, so
-    users can't satisfy both. The code that should disable `semi` for these doesn't match them.
-  - In legacy code, an arrow function without params or braces, like `() => 1`, becomes
-    `function(undefined) { return 1; }`. That gets two errors, so valid code is rejected.
+- [x] **11a. False findings that preprocessing causes.** *Done when:* the failing cases pass, and
+  findings in the baseline don't change. (Finished 2026-12-25:
+  `test/contract/falseFindings-test.js`, 47 cases. These valid scripts are now accepted.)
+  - `sys_ux_*` function expressions, `(function(a) { ... })`, got a "Missing semicolon" warning if
+    on one line, without final newline, with CRLF line breaks, or with a comment or blank line at
+    the end.
+  - `sys_ux_*` and `sp_widget.link` functions with a comment at the end of the first line got a
+    `no-unused-expressions` error.
+  - In legacy code, arrow functions without params or braces, like `() => 1`, got two errors about
+    `undefined`.
+
+  The directives are now block comments right next to the code, not line comments at line ends.
 
 ### Group 4: script types and platform versions (packet §5C, owner requests 2026-12-24)
 
@@ -369,6 +373,7 @@ from accidental ones.
   - `-H` with a directory of several files is rejected.
   - `-c` counts warnings that exceed `--max-warnings`.
   - `-d` output goes to stderr.
+  - Some valid scripts that were rejected are now accepted (task 11a).
   - Reports give the file name as the user specified it, not the `table/alt/name.js` path.
   - Reports no longer mention ESLint's `--fix` switch, which `snLint` doesn't have.
   - The `sa_pattern` code listing has the line numbers of the user's file.
