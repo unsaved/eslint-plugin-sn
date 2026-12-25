@@ -181,20 +181,20 @@ acceptance suite. It runs the *installed package's* `snLint` as a user would.
 npm test                                       # this repo; 257 pass
 npm run lint                                   # either project: lints its own code, not samples
 npm run setup                                  # test project, after adding samples
-npm test                                       # test project; 379 pass, 102 fail, 1 skipped (*)
+npm test                                       # test project; 380 pass, 105 fail, 1 skipped (*)
 npm run test:contract                          # test project; just the contract suite, 45 s
 npm run baseline                               # test project; 0 of 245 samples differ, 36 s
 ```
 
-(*) Expected failures on 3.20.3: 99 contract cases tagged `[bug in 3.20.3]`, and the three
+(*) Expected failures on 3.20.3: 102 contract cases tagged `[bug in 3.20.3]`, and the three
 `clone_cleanup_script` tests, which wait for task 15. Any other failure is a regression.
 
 To run the contract suite or the baseline compare against this checkout, set `SN_PLUGIN_DIR` to
-its directory. After task 5 the contract suite then has 1 failure, R19 for task 7.
+its directory. Since task 7 the contract suite then has no failures.
 
 ## 7. Tasks
 
-One commit per task or less: failing test, fix, green suite, tick. Start a fresh session at each
+One commit per task or less: failing test, fix, green suite, tick. Compact the session at each
 group heading. A checked box is the only sign that a task is finished; "*Done when:*" gives the
 condition for checking it.
 
@@ -235,9 +235,10 @@ condition for checking it.
 - [x] **6. `-L` subset** per §2, with a clear usage error for the rest. *Done when:* R20.
   (Finished 2026-12-24 with task 4, which needed it: `lib/parsePassThru.js`. Adds dependency
   `levn`, which ESLint itself uses to parse `--rule` values.)
-- [ ] **7. Small fixes:** `-H` multi-file rejection (R19), and declare `yargs` in `package.json`
+- [x] **7. Small fixes:** `-H` multi-file rejection (R19), and declare `yargs` in `package.json`
   (used but undeclared). The `-I` line counts (R28) were fixed early, on 2026-12-24. *Done when:*
-  all contract cases pass against a packed tarball.
+  all contract cases pass against a packed tarball. (Finished 2026-12-24, with yargs 18.2.1. By
+  owner decision, input directories with nothing to lint are now a 254 failure instead of 0.)
 
 R11 (child launch, signal, buffer failures) no longer applies once there is no child process.
 
@@ -335,6 +336,15 @@ from accidental ones.
 - [ ] **21. Gate 2** on the final tarball, on Node 24 and 26, plus a global install into a temporary
   prefix (R26). Review the tarball's file list, and check that it has `lib/SourceMap.js` and the
   PRB1971520 notice (C16, D01).
+- [ ] **21a. Release notes.** Besides the new features, list what may surprise existing users:
+  - Exit codes per §3, with counts capped at 250.
+  - `-L` accepts only the documented subset.
+  - `-I` line totals drop for source with `//` comment-only lines, and are 0 for no code.
+  - `ignorePatterns` and `.eslintignore` have no effect, and naming a dot file is a failure.
+  - Directories with nothing to lint are a failure.
+  - `-H` with a directory of several files is rejected.
+  - `-c` counts warnings that exceed `--max-warnings`.
+  - `-d` output goes to stderr.
 - [ ] **22. Publish 3.21.0** (owner authorizes), then **gate 3**.
 - [ ] **23. Handback report** (packet §8, addendum §6) in `local/`: evidence, a
   before/after position report, any remaining position limits, versions, exit-code contract, and

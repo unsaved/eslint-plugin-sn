@@ -459,12 +459,6 @@ async function main(...params) {
         yargs.showHelp();
         return USAGE_STATUS;
     }
-    if (yargsDict.H && yargsDict._.length > 1) {
-        console.error(`I haven't yet implemented generation of a merged HTML report."
-Until I do, run snLint with -H once for each input file to generate it's HTML,
-then merge those HTML files with 'mergeEslintHtml.js'.`);
-        return USAGE_STATUS;
-    }
     let passThru;
     if (yargsDict.L) try {
         passThru = parsePassThru(yargsDict.L);
@@ -564,6 +558,14 @@ then merge those HTML files with 'mergeEslintHtml.js'.`);
     });
     // eslint-disable-next-line prefer-template
     console.debug(files.length + " source file matches:\n" + files.join("\n"));
+    if (files.length < 1)
+        throw new AppErr(`Found no '*.js' files to lint in: ${yargsDict._.join(", ")}`);
+    if (files.length > 1 && engine.isHtml && !yargsDict.I) {
+        console.error(`Can't write one HTML report for ${files.length} input files.
+Run snLint once for each input file to generate its HTML, then merge those HTML files with
+'mergeEslintHtml.js'.`);
+        return USAGE_STATUS;
+    }
     // First validate input files
     files.forEach(srcFilePath => {
         const t = yargsDict.t ? yargsDict.t : path.basename(path.dirname(srcFilePath));
