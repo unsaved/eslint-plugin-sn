@@ -209,14 +209,15 @@ async function lintFile(file, table, alt, readStdin=false) {
     lineCount += justCode.split("\n").filter(line => line.trim()).length;
     const map = new SourceMap(content);
     prepareForTable(map, { table, alt, objName, justCode });
-    const generatedCode = map.text;
+    // The user's file isn't JavaScript, so user must see what the findings are about
+    const codeListing = table === "sa_pattern" ? listCode(map) : undefined;
     if (!(["noniso", "iso", "scoped-es12", "global-es12"].includes(alt) ||
       alt.includes("es12") && baseName.endsWith("-condition.js") ||
       table.includes("client_script") || NO_PREPROCESS_FILES.includes(table)))
         rewriteModernSyntax(map);
     if (process.env.SN_LINT_DUMPCODE)
         console.warn(`Submitting code (between angle brackets):\n<${map.output}>`);
-    const { result, isRejected, tooManyWarnings } = await engine.lint(map.output, pseudoPath);
+    const { result, isRejected, tooManyWarnings } = await engine.lint(map, pseudoPath, file);
     if (isRejected) fileFailureCount++;
     errorCount += result.errorCount;
     warnCount += result.warningCount;
@@ -224,23 +225,34 @@ async function lintFile(file, table, alt, readStdin=false) {
     if (yargsDict.r || tooManyWarnings) rejectionCount += result.warningCount;
     if (!yargsDict.I) {
         let report = await engine.report(result);
-        if (table === "sa_pattern" && result.messages.length > 0)
-            report = addGeneratedCode(report, generatedCode);
+        if (codeListing && result.messages.length > 0)
+            report = addGeneratedCode(report, codeListing);
         process.stdout.write(report);
     }
     currentInput = undefined;
 }
 
 /**
+ * @returns the current text of the SourceMap, with the line numbers of the original
+ */
+function listCode(map) {
+    const lines = map.listLines();
+    if (lines.at(-1).text === "") lines.pop();
+    const width = Math.max(...lines.map(({ originalLine = "" }) => String(originalLine).length));
+    return lines.map(({ text, originalLine }) => `${originalLine === undefined ?
+      " ".repeat(width + 1) : `${String(originalLine).padStart(width)}:`}  ${text}\n`).join("");
+}
+
+/**
  * Adds a listing of the generated code to the report, for when user's file isn't JavaScript
  */
-function addGeneratedCode(report, code) {
-    const generatedCode =
-      code.split("\n").map((cdStr, cdNum) => `${cdNum+1}:  ${cdStr}`).join("\n");
-    if (!engine.isHtml) return `Generated code:\n${generatedCode}${"=".repeat(76)}${report}`;
+function addGeneratedCode(report, listing) {
+    const title = "Generated code:  (line numbers are those of the input file)";
+    if (!engine.isHtml) return `${title}\n${listing}${"=".repeat(76)}${report}`;
+    const htmlListing = listing.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
     return report.replace(/<[/]table>(\n *)<script\b/, (_dummy, whitespace) =>
-        `</table>\n<pre style="font-size: medium; background-color: silver;">${
-            generatedCode}\n</pre>${whitespace}<script`);
+        `</table>\n<pre style="font-size: medium; background-color: silver;">${title}\n${
+            htmlListing}</pre>${whitespace}<script`);
 }
 
 /**

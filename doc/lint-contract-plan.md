@@ -144,9 +144,8 @@ the original → `stylish`/`html` formatter.
   - A BOM must not cause a finding or shift a column, even if text is inserted before it.
   - `sa_pattern` positions refer to the user's file, so the generated-code listing must number its
     lines by the original line, and not number lines that have none.
-- **Accepted limit:** `sa_pattern` extracts and unescapes blocks, so its positions may stay
-  approximate. If so, say so in the report and the README. Other legacy rewrites are expected to
-  be exact outside the rewritten tokens; record any exception found.
+- **No remaining limits known:** `sa_pattern` positions turned out to be exact too, as are all
+  legacy rewrites outside of the rewritten tokens.
 
 Nothing about the map is exposed to callers, and no caller needs to adjust positions.
 
@@ -185,20 +184,21 @@ acceptance suite. It runs the *installed package's* `snLint` as a user would.
 **Commands** (Node 24 or 26):
 
 ```bash
-npm test                                       # this repo; 317 pass
+npm test                                       # this repo; 320 pass
 npm run lint                                   # either project: lints its own code, not samples
 npm run setup                                  # test project, after adding samples
-npm test                                       # test project; 398 pass, 199 fail, 1 skipped (*)
+npm test                                       # test project; 398 pass, 201 fail, 1 skipped (*)
 npm run test:contract                          # test project; just the contract suite, 70 s
-npm run baseline                               # test project; 0 of 245 samples differ, 36 s
+npm run baseline                               # test project; 107 of 245 samples differ (*)
 ```
 
-(*) Expected failures on 3.20.3: 196 contract cases tagged `[bug in 3.20.3]`, and the three
+(*) Expected failures on 3.20.3: 198 contract cases tagged `[bug in 3.20.3]`, and the three
 `clone_cleanup_script` tests, which wait for task 15. Any other failure is a regression. The
 "large piped report" case depends on timing, and may pass on 3.20.3 if the computer is busy.
 
 To run the contract suite or the baseline compare against this checkout, set `SN_PLUGIN_DIR` to
-its directory. Only the 94 coordinate cases then fail, until task 11.
+its directory. Since task 11 neither shows any failure or difference. The saved baseline is
+of this checkout as of task 11, so 3.20.3 differs from it.
 
 ## 7. Tasks
 
@@ -268,11 +268,12 @@ from accidental ones.
   identical to before for every existing sample. (Finished 2026-12-25: `lib/preprocess.js`. It
   was also compared to the old code with every sample as each kind of table, and with random code.
   The only difference is for `const const`, which is a syntax error anyway.)
-- [ ] **11. Correct results and names before formatting.** Remove the summary line about `--fix`,
+- [x] **11. Correct results and names before formatting.** Remove the summary line about `--fix`,
   because `snLint` has no such option. Check `mergeEslintHtml.js` with the new
   output, and the generated-code listing for `sa_pattern`. *Done when:* C02-C16 pass in text and
   HTML, R05, R06, R13, R16 and R30 still pass, and the baseline differences are reviewed.
-
+  (Finished 2026-12-25. All 114 coordinate cases pass against a packed tarball. In the baseline, 107
+  file names changed, and 2 of 110 findings moved, both to the right position. New baseline saved.)
 - [ ] **11a. False findings that preprocessing causes.** Do this after task 11, because it changes
   lint results. Failing cases first. *Done when:* those pass, and the baseline differs only by the
   findings below.
@@ -368,6 +369,9 @@ from accidental ones.
   - `-H` with a directory of several files is rejected.
   - `-c` counts warnings that exceed `--max-warnings`.
   - `-d` output goes to stderr.
+  - Reports give the file name as the user specified it, not the `table/alt/name.js` path.
+  - Reports no longer mention ESLint's `--fix` switch, which `snLint` doesn't have.
+  - The `sa_pattern` code listing has the line numbers of the user's file.
 - [ ] **22. Publish 3.21.0** (owner authorizes), then **gate 3**.
 - [ ] **23. Handback report** (packet §8, addendum §6) in `local/`: evidence, a
   before/after position report, any remaining position limits, versions, exit-code contract, and

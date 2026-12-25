@@ -290,6 +290,19 @@ describe("SourceMap", () => {
         });
     });
 
+    it("lists lines with their original line numbers", () => {
+        const map = new SourceMap("ab\ncd\r\nef");
+        map.rewrite(3, 3, ["X\nY"]);
+        map.rewrite(0, 0, ["Z\n"]);
+        assert.deepStrictEqual(map.listLines(), [
+            { text: "Z", originalLine: undefined },
+            { text: "ab", originalLine: 1 },
+            { text: "X", originalLine: undefined },
+            { text: "Ycd\r", originalLine: 2 },
+            { text: "ef", originalLine: 3 },
+        ]);
+    });
+
     describe("unusual positions from ESLint", () => {
         const map = new SourceMap("ab\ncd");
         it("no position stays that way", () =>
