@@ -185,7 +185,7 @@ acceptance suite. It runs the *installed package's* `snLint` as a user would.
 **Commands** (Node 24 or 26):
 
 ```bash
-npm test                                       # this repo; 257 pass
+npm test                                       # this repo; 317 pass
 npm run lint                                   # either project: lints its own code, not samples
 npm run setup                                  # test project, after adding samples
 npm test                                       # test project; 398 pass, 199 fail, 1 skipped (*)
@@ -258,9 +258,10 @@ from accidental ones.
 - [x] **8. Failing cases first:** the §4 position table and C02-C14 in the contract suite.
   (Finished 2026-12-24: `test/contract/coordinates-test.js`, 112 cases, nearly all in both text and
   HTML. 94 fail on 3.20.3, all tagged. The other 18 protect positions that are already right.)
-- [ ] **9. `lib/SourceMap.js` with unit tests:** insertion, deletion, replacement, several stages,
+- [x] **9. `lib/SourceMap.js` with unit tests:** insertion, deletion, replacement, several stages,
   edit boundaries, EOF, LF/CRLF, BOM, tabs and astral characters. *Done when:* C04-C07 at unit
-  level.
+  level. (Finished 2026-12-25: 60 tests. Nothing uses the module until task 10. A position from
+  ESLint that isn't in the preprocessed text becomes file-level with the note, not a failure.)
 - [ ] **10. Route every preprocessing step through the map:** Script Include and client directive
   insertions, widget and `sys_ux_*` wrappers and suffixes, the appended UI Action call, the
   `const`/template/arrow rewrites, and `sa_pattern`. *Done when:* the text sent to ESLint is
