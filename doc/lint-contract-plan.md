@@ -137,6 +137,13 @@ the original → `stylish`/`html` formatter.
 - **Names:** reports show the path as the user gave it, or the `-p` label. The pseudo-path is still
   what ESLint uses to pick configuration, and is still shown by `-d`.
 - **A map inconsistency is an internal error (254),** never a silently wrong position.
+- **Edge cases** (settled by the task 8 cases):
+  - A finding that starts exactly where text was only inserted gets that position, with no note.
+  - The end of the preprocessed text is the end of the original, so an unclosed brace is reported
+    there even if code was appended.
+  - A BOM must not cause a finding or shift a column, even if text is inserted before it.
+  - `sa_pattern` positions refer to the user's file, so the generated-code listing must number its
+    lines by the original line, and not number lines that have none.
 - **Accepted limit:** `sa_pattern` extracts and unescapes blocks, so its positions may stay
   approximate. If so, say so in the report and the README. Other legacy rewrites are expected to
   be exact outside the rewritten tokens; record any exception found.
@@ -181,16 +188,17 @@ acceptance suite. It runs the *installed package's* `snLint` as a user would.
 npm test                                       # this repo; 257 pass
 npm run lint                                   # either project: lints its own code, not samples
 npm run setup                                  # test project, after adding samples
-npm test                                       # test project; 380 pass, 105 fail, 1 skipped (*)
-npm run test:contract                          # test project; just the contract suite, 45 s
+npm test                                       # test project; 398 pass, 199 fail, 1 skipped (*)
+npm run test:contract                          # test project; just the contract suite, 70 s
 npm run baseline                               # test project; 0 of 245 samples differ, 36 s
 ```
 
-(*) Expected failures on 3.20.3: 102 contract cases tagged `[bug in 3.20.3]`, and the three
-`clone_cleanup_script` tests, which wait for task 15. Any other failure is a regression.
+(*) Expected failures on 3.20.3: 196 contract cases tagged `[bug in 3.20.3]`, and the three
+`clone_cleanup_script` tests, which wait for task 15. Any other failure is a regression. The
+"large piped report" case depends on timing, and may pass on 3.20.3 if the computer is busy.
 
 To run the contract suite or the baseline compare against this checkout, set `SN_PLUGIN_DIR` to
-its directory. Since task 7 the contract suite then has no failures.
+its directory. Only the 94 coordinate cases then fail, until task 11.
 
 ## 7. Tasks
 
@@ -247,7 +255,9 @@ R11 (child launch, signal, buffer failures) no longer applies once there is no c
 Start only when Group 2's baseline compare is clean, so that position changes can be told apart
 from accidental ones.
 
-- [ ] **8. Failing cases first:** the §4 position table and C02-C14 in the contract suite.
+- [x] **8. Failing cases first:** the §4 position table and C02-C14 in the contract suite.
+  (Finished 2026-12-24: `test/contract/coordinates-test.js`, 112 cases, nearly all in both text and
+  HTML. 94 fail on 3.20.3, all tagged. The other 18 protect positions that are already right.)
 - [ ] **9. `lib/SourceMap.js` with unit tests:** insertion, deletion, replacement, several stages,
   edit boundaries, EOF, LF/CRLF, BOM, tabs and astral characters. *Done when:* C04-C07 at unit
   level.
@@ -255,9 +265,17 @@ from accidental ones.
   insertions, widget and `sys_ux_*` wrappers and suffixes, the appended UI Action call, the
   `const`/template/arrow rewrites, and `sa_pattern`. *Done when:* the text sent to ESLint is
   identical to before for every existing sample.
-- [ ] **11. Correct results and names before formatting.** Check `mergeEslintHtml.js` with the new
+- [ ] **11. Correct results and names before formatting.** Remove the summary line about `--fix`,
+  because `snLint` has no such option. Check `mergeEslintHtml.js` with the new
   output, and the generated-code listing for `sa_pattern`. *Done when:* C02-C16 pass in text and
   HTML, R05, R06, R13, R16 and R30 still pass, and the baseline differences are reviewed.
+
+- [ ] **11a. False "Missing semicolon" warnings.** `sys_ux_*` function expressions like
+  `(function(a) { ... })` get this warning if they are on one line or have no final newline. Adding
+  the semicolon violates `single-fn`, so users can't satisfy both. The code that should disable
+  `semi` for these doesn't match them. Do this after task 11, because it changes lint results.
+  Failing cases first, for one line and for no final newline. *Done when:* those pass, and the
+  baseline differs only by this warning.
 
 ### Group 4: script types and platform versions (packet §5C, owner requests 2026-12-24)
 
