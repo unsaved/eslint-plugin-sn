@@ -88,7 +88,7 @@ const clientGlobalsCommon =
 const overrides = [
     {
         files: [  // Regular server-side
-            "**/@(sa_pattern_prepost_script|sys_script_fix|sys_script|sys_script_include|sysauto_script|cert_audit|sys_ws_operation|sys_web_service|sys_processor|sys_ui_action.script|sysevent_script_action|sys_security_acl|sc_cat_item_producer|sys_script_email|sys_transform_map|sys_transform_script|sys_transform_entry|sp_widget.script|sys_ui_page.processing_script|sys_script.condition|sysauto_script.condition|sys_ui_action.condition|sysevent_in_email_action|sys_atf_step_config.step_execution_generator|sys_atf_step_config.description_generator|background)/@(global|scoped-es5|scoped-es12|global-es12)/*.js",
+            "**/@(sa_pattern_prepost_script|sys_script_fix|sys_script|sys_script_include|sysauto_script|cert_audit|sys_ws_operation|sys_web_service|sys_processor|sys_ui_action.script|sysevent_script_action|sys_security_acl|sc_cat_item_producer|sys_script_email|sys_transform_map|sys_transform_script|sys_transform_entry|sp_widget.script|sys_ui_page.processing_script|sys_script.condition|sysauto_script.condition|sys_ui_action.condition|sysevent_in_email_action|sys_atf_step_config.step_execution_generator|sys_atf_step_config.description_generator|background|clone_cleanup_script)/@(global|scoped-es5|scoped-es12|global-es12)/*.js",
             "**/sys_ui_action.script/@(iso|noniso)_@(global|global-es12|scoped-es5|scoped-es12)/*.js",
             "**/sys_ux_data_broker_transform/@(global|scoped-es5|scoped-es12|global-es12)/*.js",
             "**/sys_variable_value/s*/*.js",  // s* for server-side
@@ -428,7 +428,7 @@ const overrides = [
         rules: { "@admc.com/sn/no-sysid": "off" },
     }, {
         // The platform defines 'current' here, but it is always null
-        files: ["**/background/*/*.js"],
+        files: ["**/@(background|clone_cleanup_script)/*/*.js"],
         globals: { current: "off" },
     }, {
         files: ["**/*.condition/*/*.js"],
@@ -623,6 +623,9 @@ module.exports = {
                   // The background script runner page has no toggle for ES level.  The scope
                   // determines it, so there is no global-es12.
                   "background": ["global", "scoped-es5", "scoped-es12"],
+                  // The platform always runs these in global scope with the legacy ES level.  It
+                  // ignores the scope and the ES level toggle of the record.
+                  "clone_cleanup_script": ["global"],
                 }
             },
             rules: {  // Absolute default rules for all scriptlet types
