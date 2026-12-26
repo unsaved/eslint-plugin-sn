@@ -1,12 +1,15 @@
-# Plan: 3.21.0 lint result contract, source coordinates and `sys_module` support
+# Plan: 3.21.0 lint result contract and source coordinates
 
 Written 2026-12-23 against v3.20.3 (f896c38), ESLint 8.57.1. This is the working plan: do the
-tasks in order and tick them here. Detailed requirements and regression cases are in two files that
-are not in git:
+tasks in order and tick them here. Detailed requirements and regression cases are in three files
+that are not in git:
 
 - **Packet:** `local/eslint-plugin-sn-implementation-transfer-2026-12-23.md` (cases R01-R30)
 - **Addendum:** `local/eslint-plugin-sn-addendum-01-coordinates-prb1971520-2026-12-23.md` (cases
   C01-C16, D01-D04). It overrides the packet, including the packet's deferral of coordinate work.
+- **Addendum 2:** `local/eslint-plugin-sn-addendum-02-current-users-only-2026-12-25.md`. It
+  overrides both: this release is only for needs of current users. It withdraws `sys_module`
+  support (cases R21 and R22). The analysis is saved in `sys_module-support-plan.md`.
 
 Where they differ from this plan, this plan wins. Keep organization-specific details out of this
 file: `doc/` is public and ships to npm.
@@ -15,11 +18,12 @@ file: `doc/` is public and ships to npm.
 
 `snLint` must reliably distinguish **rejected source** from **a lint run that failed**, in every
 output mode, and must report findings against the **user's real file name, line and column**, not
-those of the preprocessed code. Also add `sys_module` (server ESM) and `clone_cleanup_script`
-linting, tighten `background`, handle PRB1971520 by platform version, and correct the docs.
+those of the preprocessed code. Also add `clone_cleanup_script` linting, tighten
+`background`, handle PRB1971520 by platform version, and correct the docs.
 
-Not in this release: ESLint 10, flat config, ESM conversion of this module, a public offset-map or
-JSON output format, TypeScript/Fluent/XML, and any change to the downstream uploader.
+Not in this release: `sys_module` or anything else that only SDK or editor integration needs,
+ESLint 10, flat config, ESM conversion of this module, a public offset-map or JSON output format,
+TypeScript/Fluent/XML, and any change to the downstream uploader.
 
 ## 2. Decisions (owner, 2026-12-23)
 
@@ -35,7 +39,6 @@ JSON output format, TypeScript/Fluent/XML, and any change to the downstream uplo
 
 Defaults chosen in this plan (change them if you disagree):
 
-- `sys_module` has one alt, `scoped-es12`, which is therefore its default.
 - `-H` with input that expands to several files is rejected. Merging waits for ESLint 10 work.
 - Code-line totals for empty or comment-only source become 0 (now 1).
 - `-I` line counts omit `//` comment-only lines, as the help says. Totals drop for users whose
@@ -158,7 +161,7 @@ Nothing about the map is exposed to callers, and no caller needs to adjust posit
 acceptance suite. It runs the *installed package's* `snLint` as a user would.
 
 - *Existing suite:* each `<N>scripts/<alt>/<table>/<name>.js` is linted with `-c` and must exit `N`.
-  `populateTest.bash` generates the tests, which are git-ignored. New `sys_module` samples
+  `populateTest.bash` generates the tests, which are git-ignored. New samples
   go here, with no harness change.
 - *New contract suite:* the existing harness checks only the status of `-c` runs, so add
   `test/contract/*-test.js`. Table-driven cases give arguments, stdin, working directory and
@@ -288,16 +291,10 @@ from accidental ones.
 
   The directives are now block comments right next to the code, not line comments at line ends.
 
-### Group 4: script types and platform versions (packet §5C, owner requests 2026-12-24)
+### Group 4: script types and platform versions (owner requests 2026-12-24)
 
-- [ ] **12. Profile in `exports.js`:** add to `ootbTables` and the regular server-side rules, with
-  `sourceType: "module"`. `scoped-es12` already gives ES2022 and skips text preprocessing.
-  Add no IIFE, filename/export or injected-variable rules, and no Node or browser globals.
-- [ ] **13. Samples in the test project:** `0scripts/scoped-es12/sys_module/` (named and default
-  exports, aliased imports, local helper, `import { gs } from "@servicenow/glide"`), `1scripts/`
-  (syntax error, undefined identifier, `gs.log`, sysid, unchecked GlideRecord), and
-  `254scripts/global/sys_module/`. Include a custom-table override. *Done when:* R21, R22, R25, and
-  C01: positions are unchanged for modules.
+Tasks 12 and 13 (`sys_module`) were withdrawn on 2026-12-25, before any work on them. The other
+numbers stay the same.
 
 - [ ] **14. `background`:** report `current` as undefined, because it is always null there.
   Otherwise keep the general server rules, which is what Script Includes get apart from their
@@ -310,6 +307,8 @@ from accidental ones.
   Other alts are therefore rejected (254). Report `current` as undefined, as for `background`.
   Three failing tests already exist in the test project (`good`, `current`, `es6Class`). *Done
   when:* those pass, plus new samples for scoped logging and an invalid `global-es12` alt.
+**Before starting task 16, remind the owner about 16a.** (Owner's request, 2026-12-25.)
+
 - [ ] **16. Reject ES levels the target platform can't run (PRB1971520).** This is a protective
   check: linting as `global-es12` where the platform runs the script as ES5 gives false confidence,
   so refuse it (254) and never substitute another alt. The message names the table, the reason and
@@ -337,8 +336,8 @@ from accidental ones.
 - [ ] **17. CLI help:** remove the nonexistent `-T`, correct `eslint-plugin-rc` in messages, and
   document exit codes and the `-L` subset.
 - [ ] **18. `doc/README.md`,** then `npm run toc`:
-  - Add `sys_module` and `clone_cleanup_script` to the "Supported Now" table, with their alts and a
-    footnote giving the version, as for other tables.
+  - Add `clone_cleanup_script` to the "Supported Now" table, with its alt and a footnote giving
+    the version, as for other tables.
   - Document exit codes and the `-L` subset.
   - Replace "All server and MID scripts are evaluated with ES5".
   - Fix `globa-es12`, `iso_global_es12` and the repeated `global-es12[^n]` entries.
@@ -381,12 +380,16 @@ from accidental ones.
 - [ ] **22. Publish 3.21.0** (owner authorizes), then **gate 3**.
 - [ ] **23. Handback report** (packet §8, addendum §6) in `local/`: evidence, a
   before/after position report, any remaining position limits, versions, exit-code contract, and
-  the dependency refresh the downstream uploader needs. It resolves its own nested copy of this
+  the dependency refresh the downstream uploader needs. Say that `sys_module` was withdrawn before
+  any of it was implemented. The uploader resolves its own nested copy of this
   plugin, so updating a global install isn't enough.
 
 ## 8. Open items (none block starting)
 
 - PRB1971520: ATF generator test (task 16a).
+- `sys_module` support is deferred without a date. Users can already lint modules through their own
+  `sneslintrc.json`. That configuration, the design and the known gaps are in
+  `sys_module-support-plan.md`.
 - Hooking lint into the toolbar of the platform's background-script page is instance-side work, not
   part of this module. It can call `snLint -t background`.
 - Callers outside this workstation that use `-L`, or exact exit counts over 250. The local
