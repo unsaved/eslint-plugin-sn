@@ -427,6 +427,10 @@ const overrides = [
         files: ["**/sys_variable_value/s*/*.js"],
         rules: { "@admc.com/sn/no-sysid": "off" },
     }, {
+        // The platform defines 'current' here, but it is always null
+        files: ["**/background/*/*.js"],
+        globals: { current: "off" },
+    }, {
         files: ["**/*.condition/*/*.js"],
         rules: {
             "no-unused-expressions": "off",
@@ -616,8 +620,8 @@ module.exports = {
                   "sys_variable_value":
                     ["sss_global", "sss_scoped-es5", "sss_scoped-es12",
                      "sin_global", "sin_scoped-es5", "sin_scoped-es12"],
-                  // At least up to Zurich, background script runner page has no
-                  // sys_es_lastest_script toggle to allow for global-es12
+                  // The background script runner page has no toggle for ES level.  The scope
+                  // determines it, so there is no global-es12.
                   "background": ["global", "scoped-es5", "scoped-es12"],
                 }
             },

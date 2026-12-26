@@ -190,18 +190,19 @@ acceptance suite. It runs the *installed package's* `snLint` as a user would.
 npm test                                       # this repo; 320 pass
 npm run lint                                   # either project: lints its own code, not samples
 npm run setup                                  # test project, after adding samples
-npm test                                       # test project; 419 pass, 233 fail, 1 skipped (*)
+npm test                                       # test project; 420 pass, 238 fail, 1 skipped (*)
 npm run test:contract                          # test project; just the contract suite, 70 s
-npm run baseline                               # test project; 107 of 245 samples differ (*)
+npm run baseline                               # test project; 131 of 251 samples differ (*)
 ```
 
-(*) Expected failures on 3.20.3: 230 contract cases tagged `[bug in 3.20.3]`, and the three
-`clone_cleanup_script` tests, which wait for task 15. Any other failure is a regression. The
-"large piped report" case depends on timing, and may pass on 3.20.3 if the computer is busy.
+(*) Expected failures on 3.20.3: 230 contract cases tagged `[bug in 3.20.3]`, five `background`
+tests, and the three `clone_cleanup_script` tests, which wait for task 15. Any other failure is a
+regression. The "large piped report" case depends on timing, and may pass on 3.20.3 if the computer
+is busy.
 
 To run the contract suite or the baseline compare against this checkout, set `SN_PLUGIN_DIR` to
 its directory. Since task 11 neither shows any failure or difference. The saved baseline is
-of this checkout as of task 11a, so 3.20.3 differs from it.
+of this checkout as of task 14, so 3.20.3 differs from it.
 
 ## 7. Tasks
 
@@ -296,11 +297,12 @@ from accidental ones.
 Tasks 12 and 13 (`sys_module`) were withdrawn on 2026-12-25, before any work on them. The other
 numbers stay the same.
 
-- [ ] **14. `background`:** report `current` as undefined, because it is always null there.
+- [x] **14. `background`:** report `current` as undefined, because it is always null there.
   Otherwise keep the general server rules, which is what Script Includes get apart from their
   matching-name exemption. Update the "up to Zurich" comment in `exports.js`: the page still has no
   ES-level toggle, so the level comes from the scope. *Done when:* `current` samples fail in all
-  three alts, and existing samples still pass.
+  three alts, and existing samples still pass. (Finished 2026-12-25. Also, scripts that declare
+  their own `current` are now accepted. They got a `no-redeclare` error.)
 - [ ] **15. `clone_cleanup_script`:** add with the single alt `global`, using general global server
   rules at ES5. The platform always runs these in global scope at the legacy level. It ignores the
   record's scope field and its ES-level toggle, and the vendor doesn't plan to honor the toggle.
@@ -374,6 +376,7 @@ numbers stay the same.
   - `-c` counts warnings that exceed `--max-warnings`.
   - `-d` output goes to stderr.
   - Some valid scripts that were rejected are now accepted (task 11a).
+  - `background` scripts that use `current` without declaring it are rejected.
   - Reports give the file name as the user specified it, not the `table/alt/name.js` path.
   - Reports no longer mention ESLint's `--fix` switch, which `snLint` doesn't have.
   - The `sa_pattern` code listing has the line numbers of the user's file.
