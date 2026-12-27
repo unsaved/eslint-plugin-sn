@@ -187,15 +187,15 @@ acceptance suite. It runs the *installed package's* `snLint` as a user would.
 **Commands** (Node 24 or 26):
 
 ```bash
-npm test                                       # this repo; 414 pass
+npm test                                       # this repo; 417 pass
 npm run lint                                   # either project: lints its own code, not samples
 npm run setup                                  # test project, after adding samples
-npm test                                       # test project; 430 pass, 287 fail, 1 skipped (*)
+npm test                                       # test project; 454 pass, 296 fail, 1 skipped (*)
 npm run test:contract                          # test project; just the contract suite, 70 s
 npm run baseline                               # test project; 165 of 260 samples differ (*)
 ```
 
-(*) Expected failures on 3.20.3: 272 contract cases tagged `[bug in 3.20.3]`, five `background`
+(*) Expected failures on 3.20.3: 281 contract cases tagged `[bug in 3.20.3]`, five `background`
 tests, seven `clone_cleanup_script` tests, and three for `const`. Any other failure is a regression.
 The "large piped report" case depends on timing, and may pass on 3.20.3 if the computer is busy.
 
@@ -364,9 +364,7 @@ numbers stay the same.
   a MID Server are identical. The platform docs call most of the allowed syntax "Not Supported",
   meaning not validated.
 
-**Before starting task 16, remind the owner about 16a.** (Owner's request, 2026-12-25.)
-
-- [ ] **16. Reject ES levels the target platform can't run (PRB1971520).** This is a protective
+- [x] **16. Reject ES levels the target platform can't run (PRB1971520).** This is a protective
   check: linting as `global-es12` where the platform runs the script as ES5 gives false confidence,
   so refuse it (254) and never substitute another alt. The message names the table, the reason and
   the alt to use.
@@ -378,15 +376,18 @@ numbers stay the same.
   | Table | `global-es12` is rejected |
   |---|---|
   | `sys_processor` | Always. Not fixed in Brazil, and no fix expected |
-  | `sys_atf_step_config.step_execution_generator` | Always, unless the test below shows it fixed |
+  | `sys_atf_step_config.step_execution_generator` | Always. Not fixed in Brazil |
   | `cert_audit`, `sysauto_script`, `sys_script_fix` | Only with `SN_LINT_RESTRICT_ES_OVERRIDE` |
 
-  - [ ] a. *Owner:* test `sys_atf_step_config.step_execution_generator` on Brazil. If fixed, move it
-    to the last row. `.description_generator` needs no test for this: `snLint` allows only
-    `global` for it. This doesn't block b or c.
-  - [ ] b. Implement in `snLint.js`, where the alt is validated. Any non-empty value turns it on.
-    `sysauto_script.condition` and scoped alts are never affected.
-  - [ ] c. Contract cases for each table with the variable set and unset.
+  - [x] a. *Owner:* tested `sys_atf_step_config.step_execution_generator` on 2026-12-27. Not fixed:
+    on both Australia and Brazil, a global step config with the ES12 toggle on still ran in ES5
+    mode (`const` in a loop gave `0,0,0`). `.description_generator` needs no test for this:
+    `snLint` allows only `global` for it.
+  - [x] b. Implemented in `lib/esOverride.js`, called by `snLint.js` after it validates the alt. Any
+    non-empty value of the variable turns on the last row. `sysauto_script.condition` and scoped
+    alts are never affected. The CLI help describes the variable.
+  - [x] c. Contract cases for each table with the variable set, empty and unset, in
+    `test/contract/esOverride-test.js`: 33, of which 3.20.3 fails 9.
 
 ### Group 5: docs (packet §5D, addendum §3)
 
@@ -406,7 +407,8 @@ numbers stay the same.
   owner's test on 2026-12-24 overrides the "scheduled correction" wording in addendum §3.4. Say:
   - The maintainer verified on a Brazil developer instance that the global ES-level override now
     works for `cert_audit`, `sysauto_script` (main Script field) and `sys_script_fix`.
-  - It is not fixed for `sys_processor`. Give the ATF generator's status, "not tested" if still so.
+  - It is not fixed for `sys_processor` or `sys_atf_step_config.step_execution_generator`, so
+    `snLint` always rejects `global-es12` for these.
   - Before Brazil, set `SN_LINT_RESTRICT_ES_OVERRIDE`. Without it, `snLint` accepts modern code
     that those instances can't run. Don't claim which earlier patches have the fix.
   - The PRB never affected scoped scripts or `sysauto_script.condition`.
@@ -442,6 +444,10 @@ numbers stay the same.
   - Reports give the file name as the user specified it, not the `table/alt/name.js` path.
   - Reports no longer mention ESLint's `--fix` switch, which `snLint` doesn't have.
   - The `sa_pattern` code listing has the line numbers of the user's file.
+  - Alt `global-es12` is rejected for `sys_processor` and
+    `sys_atf_step_config.step_execution_generator`, because no ServiceNow release runs those as ES12
+    in global scope. With `SN_LINT_RESTRICT_ES_OVERRIDE` set, also for `cert_audit`,
+    `sysauto_script` and `sys_script_fix` (task 16).
 - [ ] **22. Publish 3.21.0** (owner authorizes), then **gate 3**.
 - [ ] **23. Handback report** (packet §8, addendum §6) in `local/`: evidence, a
   before/after position report, any remaining position limits, versions, exit-code contract, and
@@ -451,7 +457,6 @@ numbers stay the same.
 
 ## 8. Open items (none block starting)
 
-- PRB1971520: ATF generator test (task 16a).
 - `sys_module` support is deferred without a date. Users can already lint modules through their own
   `sneslintrc.json`. That configuration, the design and the known gaps are in
   `sys_module-support-plan.md`.

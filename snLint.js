@@ -35,6 +35,7 @@ const strip = require("strip-comments");
 const LintEngine = require("./lib/LintEngine");
 const SourceMap = require("./lib/SourceMap");
 const { parsePassThru, PassThruError } = require("./lib/parsePassThru");
+const esOverrideProblem = require("./lib/esOverride");
 const { prepareForTable } = require("./lib/preprocess");
 
 const RCFILE = "sneslintrc.json";
@@ -83,7 +84,12 @@ Directories are searched recursively for *.js files, with exclusions, like
 'eslint', but we don't yet support .eslintignore files or --ext switch.
 
 Setting env variable SN_LINT_DUMPCODE will dump preprocessed code exactly as it
-is passed to eslint.  (Useful for debugging preprocessing issues).`.replace(/ /g, "\u2009")).
+is passed to eslint.  (Useful for debugging preprocessing issues).
+
+Set env variable SN_LINT_RESTRICT_ES_OVERRIDE if any of your instances is older
+than Brazil.  Then alt 'global-es12' is rejected for tables cert_audit,
+sysauto_script and sys_script_fix, because ServiceNow ignored the ES12 toggle of
+their global scripts until then (PRB1971520).`.replace(/ /g, "\u2009")).
   option("v", {
       describe: "Verbose.  N.b. may display passwords!",
       type: "boolean",
@@ -193,6 +199,8 @@ async function lintFile(file, table, alt, readStdin=false) {
     if (alt === undefined) alt = allTables[table][0];
     if (!allTables[table].includes(alt))
         throw new AppErr(`'${alt}' not among table ${table} alts: ${allTables[table]}`);
+    const overrideProblem = esOverrideProblem(table, alt, process.env);
+    if (overrideProblem) throw new AppErr(overrideProblem);
     const pseudoPath = path.join(table, alt, baseName);
     console.debug(`pseudoPath: ${pseudoPath}`);
     const justCode = strip(content.replace(/\r/g, "").trim().replace(RM_WHITESPACE_RE, ""));
