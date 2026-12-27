@@ -11,8 +11,8 @@ that are not in git:
   overrides both: this release is only for needs of current users. It withdraws `sys_module`
   support (cases R21 and R22). The analysis is saved in `sys_module-support-plan.md`.
 
-Where they differ from this plan, this plan wins. Keep organization-specific details out of this
-file: `doc/` is public and ships to npm.
+Where they differ from this plan, this plan wins. `doc/` is public and ships to npm, so keep it to
+the plugin itself.
 
 ## 1. Goal
 
@@ -23,7 +23,7 @@ those of the preprocessed code. Also add `clone_cleanup_script` linting, tighten
 
 Not in this release: `sys_module` or anything else that only SDK or editor integration needs,
 ESLint 10, flat config, ESM conversion of this module, a public offset-map or JSON output format,
-TypeScript/Fluent/XML, and any change to the downstream uploader.
+TypeScript/Fluent/XML, and any change to other tools.
 
 ## 2. Decisions (owner, 2026-12-23)
 
@@ -417,9 +417,8 @@ numbers stay the same.
     that those instances can't run. Don't claim which earlier patches have the fix.
   - The PRB never affected scoped scripts or `sysauto_script.condition`.
 
-  Don't name the owner's organization or its upgrade plans. *Done when:* D01, D03 and D04 in both
-  READMEs, and D02 adapted to the verified status.
-- [ ] **20. Other docs:** `CLAUDE.md` (no more `eslint --stdin`), the test project's README
+  *Done when:* D01, D03 and D04 in both READMEs, and D02 adapted to the verified status.
+- [x] **20. Other docs:** `CLAUDE.md` (no more `eslint --stdin`), the test project's README
   (tarball method, contract suite), and `eslint10-upgrade-plan.md` (what this release finished).
 
 ### Group 6: release
@@ -455,9 +454,8 @@ numbers stay the same.
 - [ ] **22. Publish 3.21.0** (owner authorizes), then **gate 3**.
 - [ ] **23. Handback report** (packet §8, addendum §6) in `local/`: evidence, a
   before/after position report, any remaining position limits, versions, exit-code contract, and
-  the dependency refresh the downstream uploader needs. Say that `sys_module` was withdrawn before
-  any of it was implemented. The uploader resolves its own nested copy of this
-  plugin, so updating a global install isn't enough.
+  the notes in `local/handback-notes.md`. Say that `sys_module` was withdrawn before any of it was
+  implemented.
 
 ## 8. Open items (none block starting)
 
@@ -466,7 +464,6 @@ numbers stay the same.
   `sys_module-support-plan.md`.
 - Hooking lint into the toolbar of the platform's background-script page is instance-side work, not
   part of this module. It can call `snLint -t background`.
-- Callers outside this workstation that use `-L`, or exact exit counts over 250. The local
-  uploader uses neither.
+- Unknown callers that use unsupported `-L` switches, or exact exit counts over 250.
 - The bugs listed in §8 of `eslint10-upgrade-plan.md` (UI Action logging, `sys_ws_operation` glob)
   change lint results, so they stay with that upgrade.

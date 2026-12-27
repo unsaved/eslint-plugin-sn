@@ -4,11 +4,33 @@ Written 2026-12-23. It rebuilds the planning from the lost 2026-03-25 Claude ses
 "upgradeESLnt", using the owner's recorded decisions and a fresh read of the code at v3.20.3.
 Facts marked **(verified)** were checked against the published `eslint@10` package (10.17.0).
 
+**Status as of 3.21.0** (still on ESLint 8.57). That release finished these parts early:
+
+| Part | State |
+|---|---|
+| In-process ESLint (§3) | Done, in `lib/LintEngine.js`. Only that module creates `ESLint` instances |
+| Counts from data, not from scraped reports (§3) | Done |
+| `-L` subset (§3, §14 item 2) | Done, in `lib/parsePassThru.js`. The owner accepted the subset |
+| Lint-output samples (§7 item 2) | Done, in the test project: `reportBaseline.js`, 260 samples |
+| `yargs` dependency, mocha upgrade, `npm run lint` (§8) | Done |
+| One HTML report for several files (§3) | Not done. `-H` with several files is rejected |
+| Config snapshots (§7 item 1) | Not done |
+| Everything else | Not done |
+
+The upgrade must also carry over what 3.21.0 added:
+
+- **ES5 mode.** `LintEngine` finds out whether the config for the pseudo-path parses as ES5. If so,
+  it lints with a second `ESLint` instance, which parses as ES6 and enables rule `es5-mode-syntax`.
+  This depends on eslintrc-style options (`baseConfig`, `overrideConfig`, `useEslintrc`), and on
+  ES5 being the default. Under flat config, put the ES5 default in the first entry (§5 item 2).
+- **Positions.** `lib/SourceMap.js` corrects the positions in ESLint's results. It uses only the
+  `LintResult` properties, so check these for changes, but expect none.
+- **Exit values.** The contract tests in the test project protect them.
+
 ## 1. Goals and settled decisions
 
-- **We must upgrade.** ESLint 8 gets no security patches. About 60 developers use this tool, and a
-  CVE in ESLint 8 or its dependencies could make the security team remove it from all corporate
-  machines.
+- **We must upgrade.** ESLint 8 gets no security patches, so any CVE in it or its dependencies
+  would stay unfixed.
 - **Breaking changes are fine** in a semver-major release (4.0.0). Replacing `sneslintrc.json`
   with a new format is OK. Real user configs are 10–20 lines, so converting them is a one-time,
   low-cost job.
@@ -67,8 +89,11 @@ change results.
 
 ## 3. Core design decision: run ESLint in-process through its Node API
 
-Today `snLint` spawns the `eslint` CLI with `-c sneslintrc.json --no-eslintrc
---resolve-plugins-relative-to <dir>`, then scrapes problem counts out of the formatted text.
+**Done in 3.21.0**, with the eslintrc options of ESLint 8. The upgrade only has to change
+those to the flat ones below.
+
+Before 3.21.0, `snLint` spawned the `eslint` CLI with `-c sneslintrc.json --no-eslintrc
+--resolve-plugins-relative-to <dir>`, then scraped problem counts out of the formatted text.
 
 **Recommended:** `snLint` imports `ESLint` from `eslint` and runs:
 
@@ -87,8 +112,8 @@ const results = await eslint.lintText(preppedContent, {filePath: pseudoPath});
 - **Your dynamic-import idea also works.** A flat config is JS, so it could load the plugin with
   `createRequire(globalDir)` or `await import(pathToFileURL(p).href)`. That's the fallback if we
   keep spawning the CLI (§3.1). With the in-process design we don't need it.
-- **Counts come from data.** `LintResult.errorCount`/`warningCount` replace the regex scraping
-  of stylish/HTML output (`snLint.js` around line 385) and the `"<span>0 problems</span>"` check.
+- **Counts come from data.** `LintResult.errorCount`/`warningCount` replaced the regex scraping
+  of stylish/HTML output.
 - **Multi-file HTML becomes simple.** Pass all results to `loadFormatter("html")` once. That
   removes the "-H with multiple files not implemented" limitation, and `mergeEslintHtml.js` can
   be retired or kept only for merging separate runs.
@@ -131,8 +156,8 @@ flat-config objects, or a single object. Allowed keys: `files`, `ignores`, `rule
 - **`snLint --migrate-rc`** converts an existing `sneslintrc.json` mechanically: top-level
   `rules`/`globals`/`settings` become entries, each `overrides[i]` becomes an entry,
   `globals: {x: false}` becomes `{x: "readonly"}`, and the boilerplate `plugins`/`extends` are
-  dropped. `env` entries are reported for manual conversion. This costs little and saves 60
-  people from editing by hand.
+  dropped. `env` entries are reported for manual conversion. This costs little and saves
+  users from editing by hand.
 - If only the old `sneslintrc.json` exists, abort with a message suggesting `--migrate-rc`.
 - `-s` writes a sample `sneslint.config.json`.
 - Optional later: also accept `sneslint.config.mjs` for power users. Not needed for 4.0.
@@ -217,7 +242,8 @@ than by reading code.
    (ruleId, line, severity) on 8.x and compare on 10.x.
 3. **Pre-existing mocha rule tests** (§9) must pass.
 
-**Implementation notes (nothing is built yet):**
+**Implementation notes.** Item 2 exists in the test project (see the status table above). Nothing
+else is built yet:
 
 - Put the harness in `test/baseline/` and the baselines in `test/snapshots/`. Exclude both in
   `.npmignore`, and exclude the corpus in `.eslintignore`.
@@ -238,9 +264,9 @@ than by reading code.
 
 Fix these after the 8.x snapshot so the snapshot diff explains each change:
 
-- `exports.js:336`: `"**/@(sys_web_service|sys_ws_operation/*/*.js"` is missing `)`. The entry
+- `exports.js:340`: `"**/@(sys_web_service|sys_ws_operation/*/*.js"` is missing `)`. The entry
   probably never matches, so `request`/`response` are not exempt from `no-unused-vars` there.
-- `exports.js:178`: `scoped_@(es5|es12)` should be `scoped-@(es5|es12)`. This
+- `exports.js:182`: `scoped_@(es5|es12)` should be `scoped-@(es5|es12)`. This
   `no-log-scoped: off` entry for UI actions never matches. **Fixing only the glob has no
   effect**, because `no-log-scoped` is enabled just for global alts. A trial snapshot showed that the
   scoped UI action alts have `no-log-global` on, and the global ones have `no-log-scoped` on. The
@@ -251,7 +277,7 @@ Fix these after the 8.x snapshot so the snapshot diff explains each change:
   that means the whole directory.
   **Fixed 2026-12-24:** it now runs `eslint .`.
 - `yargs` is used by `snLint.js` but isn't declared in `package.json`. It only resolves through
-  `@admc.com/apputil`. Add it as an explicit dependency.
+  `@admc.com/apputil`. Add it as an explicit dependency. **Fixed 2026-12-24.**
 
 ## 9. Tests (`test/`)
 
@@ -281,7 +307,7 @@ Fix these after the 8.x snapshot so the snapshot diff explains each change:
 - `version` → `4.0.0`
 - `peerDependencies.eslint` → `^10.0.0`; `devDependencies.eslint` → `^10.17.0`
 - Add `engines.node`: `^20.19.0 || ^22.13.0 || >=24`
-- Add dependencies: `globals`, `yargs`
+- Add dependency: `globals`
 - Remove: `joi`, and possibly `requireindex` (replace with `fs.readdirSync` over `rules/`)
 
 ## 12. Docs
@@ -290,19 +316,18 @@ Fix these after the 8.x snapshot so the snapshot diff explains each change:
   overrides/env guidance need rewriting for `sneslint.config.json`. Add a migration section
   covering `--migrate-rc`, the Node version floor, and `-L` subset changes. Then run
   `npm run toc`.
-- `CLAUDE.md`: update the architecture notes on configs, `--stdin` spawning and
-  `sneslintrc.json`.
-- Restore the commented-out `-S` option (`snLint.js:122`) and update the comment at
+- `CLAUDE.md`: update the architecture notes on configs, ES5 mode and `sneslintrc.json`.
+- Restore the commented-out `-S` option in `snLint.js` and update the comment at
   `exports.js:134`. ESLint 10 parses ES2025+, so client scripts can move past ES2024.
 
 ## 13. Phased execution
 
 | Phase | Content | Ships as |
 |---|---|---|
-| 0 | Snapshot harness and corpus (§7) on 8.x; commit the baselines. | — |
-| 1 | Rule API modernization (§6), still on 8.57 | 3.21.x |
+| 0 | Config snapshots (§7) on 8.x; commit them. The samples are done. | — |
+| 1 | Rule API modernization (§6), still on 8.57 | 3.22.x |
 | 2 | ESLint 10; flat `exports.js` (§5); RuleTester (§9); own lint config (§10) | — |
-| 3 | In-process `snLint` (§3); new user config, validation and `--migrate-rc` (§4) | — |
+| 3 | Port `lib/LintEngine.js` to flat options (§3); new user config, validation and `--migrate-rc` (§4) | — |
 | 4 | Snapshot diff clean except §8; fix §8; docs (§12); `package.json` (§11) | 4.0.0 |
 | 5 (opt.) | Convert to ESM per CLAUDE.md; `@stylistic` migration; `sneslint.config.mjs` | 4.x |
 
@@ -311,8 +336,9 @@ plugins without trouble.
 
 ## 14. Open questions for the owner
 
-1. **Node floor:** are all ~60 developers on Node ≥ 20.19 / 22.13 / 24? (ESLint 10 requires it.)
-2. **`-L` pass-through:** is a mapped subset (`--rule`, `-f`, `--max-warnings`,
+1. **Node floor:** is requiring Node ≥ 20.19 / 22.13 / 24 acceptable? (ESLint 10 requires it.)
+2. **Settled: the subset is enough** (2026-12-23).
+   **`-L` pass-through:** is a mapped subset (`--rule`, `-f`, `--max-warnings`,
    `--no-inline-config`, `--report-unused-disable-directives`) acceptable, or is full CLI
    pass-through needed, which would force §3.1?
 3. **User config format:** JSON only (`sneslint.config.json`) for 4.0, or also `.mjs` from the

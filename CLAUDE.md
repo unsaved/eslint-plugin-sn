@@ -22,16 +22,10 @@ Run a single test file:
 npx mocha test/validate-gliderecord-calls-test.js
 ```
 
-Generate a template `sneslintrc.json` in the current directory (ES2018 client):
+Generate a template `sneslintrc.json` in the current directory:
 
 ```bash
 node snLint.js -s
-```
-
-Generate a template `sneslintrc.json` (ES2022 clients):
-
-```bash
-node snLint.js -S
 ```
 
 Populate a `snglobals/` directory in the current directory:
@@ -53,7 +47,8 @@ node snLint.js -g
   code to make SN patterns (such as bare functions) parseable by ESLint, constructs a pseudo-path
   like `tablename/alt/basename.js`, then lints the code in-process with ESLint's `ESLint` class
   (`lib/LintEngine.js`). Does NOT use `.eslintrc.*`; requires `sneslintrc.json` in the working
-  directory.
+  directory. Exit values are 0 for accepted source, 1-250 for rejected source, and 251 or higher
+  for usage errors and failures. `doc/README.md` documents them.
 
 ### File path conventions (pseudo-paths)
 
@@ -65,6 +60,9 @@ node snLint.js -g
 
 Where `<alt>` is one of: `global`, `scoped-es5`, `scoped-es12`, `global-es12`, `iso`, `noniso`,
 `all`, or compound variants like `iso_global`, `noniso_scoped-es5`, etc.
+
+`lib/esOverride.js` lists the tables for which `snLint` rejects `global-es12`, because ServiceNow
+ignores their ES12 toggle (PRB1971520).
 
 The `overrides` array in `exports.js` uses glob patterns against these pseudo-paths to apply
 table- and scope-specific ESLint rules.
@@ -88,9 +86,13 @@ The `messageId` for each rule is derived from its filename: `FILENAME_msg` upper
 
 ### Tests (`test/`)
 
-Each test file corresponds to one rule and uses ESLint's built-in `RuleTester`. Test files are
-named `<rule-name>-test.js`. The `baseName` convention strips `-test.js` from `__filename` to
-derive the rule name and `messageId`.
+Most test files correspond to one rule and use ESLint's built-in `RuleTester`. They are named
+`<rule-name>-test.js`. The `baseName` convention strips `-test.js` from `__filename` to derive the
+rule name and `messageId`. The others test the modules in `lib/`, and `readme-test.js` compares the
+table of scriptlet types in `doc/README.md` with `exports.js`.
+
+`snLint` itself is tested from peer project `@admc.com/eslintplugin-sn-test`. Set env variable
+`SN_PLUGIN_DIR` to this directory to run its contract tests and report baseline against this code.
 
 ### ES5 mode (`lib/LintEngine.js`, `rules/es5-mode-syntax.js`)
 
