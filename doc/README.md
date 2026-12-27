@@ -6,8 +6,9 @@
 
 ## Motivation, Goals, and Concepts
 ServiceNow supports many different scriptlet types that have drastically different linting
-requirements.  All server and MID scripts are evaluated with ES5, and only these scripts
-scripts have access to the 'gs' object.
+requirements.  Server scripts run in either ES5 mode or ES12 mode, depending on the scope and on
+the script's "Turn on ECMAScript 2021 (ES12) mode" toggle, and have access to the 'gs' object.
+MID scripts run in ES5 mode.
 Client scripts run on the SN-compliant ES6+ browsers and have access to 'g_form' and
 other objects.  MID scripts have access to MID SIs.  Client scripts have isolated and non-isolated
 variants which determines accessibilty to 'window', jQuery, et. al.  Besides that, ServiceNow
@@ -18,9 +19,8 @@ This plugin handles the global-object and rule variants by switching ESLint envi
 based on the ServiceNow table and usually an _alt_.
 "alt" is our term for distinguishing between _alt_-ernate JavaScript environments for the same
 scriptlet field.
-For example, linting of field sys_script.script must specify alt of either ``global`` or
-``scoped-es5``;
-and linting of field sys_script_client.script must specify alt of either ``iso`` or ``noniso``.
+For example, the alts for field sys_script.script are ``global``, ``scoped-es5``, ``scoped-es12``
+and ``global-es12``; and the alts for field sys_script_client.script are ``iso`` and ``noniso``.
 
 From version 3.1.5 if you end logical file names with ``-condition.js`` then the specified scope
 is altered to accommodate the server-side condition scriptlet.  This has not been tested
@@ -44,7 +44,7 @@ pseudo paths TO ESLint.  This allows you to
 1. Code const statements, template literals, arrow functions and method shorthand in ES5 server
    and MID scripts.  ServiceNow's ES5 mode runs these, but ESLint can't parse them as ES5.  Rule
    es5-mode-syntax prohibits the ES6 features that ES5 mode doesn't run.
-1. Specify _alt_ with -a switch, such as 'scoped' vs. 'global' for ServiceNow app scope;
+1. Specify _alt_ with -a switch, such as 'scoped-es12' vs. 'global' for ServiceNow app scope;
    or 'iso' vs. 'noniso' for Client Script isolation mode.
    (From scripting perspective app scope doesn't matter for client scripts).
    Each table has a default alt value, so the switch is optional.
@@ -108,6 +108,49 @@ String'.  Using newlines is useful only here if you edit these scriptlets extern
 case it can greatly reduce mess of larger scriptlets if you use newlines.
 Especially useful to use IIFEs and/or try/catch blocks in condition scriptlets.
 
+### Reports
+Findings have the file name as you specified it (or the label path if you use the -p switch), and
+the line and column in your own file, even where snLint had to edit the code before linting it.
+If a finding is about code that snLint generated or rewrote, then there is no exact position.
+Then the finding has the position of your code that caused the edit, and the message ends with
+``[approximate position]``.
+
+With the -H switch the report is in HTML.  An HTML report can be for only one input file.
+With the -I switch the output is instead three lines, with the total counts of errors, warnings and
+code lines.  Blank lines and comment-only lines aren't counted.
+
+### Exit Values
+|Value  |Meaning
+|---    |---
+|0      |All source was accepted, or the -h, -s, -g or --version switch succeeded
+|1-250  |Source was rejected.  The number of rejected files, or with -c or -p the number of findings.  Higher counts are given as 250
+|251    |Syntax error in the command line
+|254    |Failure, such as a missing file, an unsupported table or alt, a directory with nothing to lint, or a configuration error.  The run is incomplete
+|255    |Invalid combination or value of switches, or refusal to overwrite a file
+
+Values 252 and 253 are reserved.
+Errors always cause rejection.  Warnings do too if you use the -r switch, or if there are more of
+them in a file than ``--max-warnings`` allows.
+So if you call snLint from a script, treat 1 through 250 as a verdict about the source, and anything
+higher as a problem with the invocation or setup.  Use -I if you need exact counts above 250.
+
+### ESLint Switches
+With the -L switch you can specify these ESLint switches, and no others:
+
+|ESLint switch                      |Notes
+|---                                |---
+|--rule                             |Same syntax as for ESLint.  May be repeated
+|-f, --format                       |``stylish`` or ``html``
+|--max-warnings                     |Applies to each input file
+|--no-inline-config                 |
+|--report-unused-disable-directives |
+
+Quote and parenthesize the list, and separate the items with commas.  For example
+```
+    snLint -L '(--rule,no-eval: 2,--max-warnings,0)' sys_script/myRule.js
+```
+Any other ESLint switch gives exit value 255.
+
 ### Color Output Work-around
 As a work-around for a mingw or git-for-windows glitch, if Node.js can't determine tty interactivity
 correctly, then you can export env node variable FORCE_COLOR to true.
@@ -136,8 +179,8 @@ eslint-disable directives.
 The provided globals were generated from a fresh San Diego instance with default plugins plus
 the Discovery plugin.
 
-To support a new target table and/or alt, add new override elements to your 'sneslitrc.json'
-file, with your files values including the table and (optional) alt.
+To support a new target table and/or alt, add new override elements to your 'sneslintrc.json'
+file, with your files values including the table and alt.
 
 You need to also add a ``customTables`` element to "sneslintrc.json".
 The value is a mapping from new table name to the list of supported alt names, with the default alt name first.
@@ -158,13 +201,13 @@ documented in the "snglobals/README.txt" file, to replace the list of all scoped
 that you should be accessing.
 
 ## Supported ServiceNow scriptlet types
-A "default" alt is the one that will be used if no alt is specified to an invocation of snLint (or a programmatic call to snLint.lintFile without specifying an alt).
+A "default" alt is the one that will be used if no alt is specified to an invocation of snLint.
 (The default is set by virtue of being the first member of the ootbTables and customTables mappings).
 
 Special simplification when a table supports just one alt.
 These are clearly distinguished by the supported alt value being "all".
 As "all" is the only alt for these tables, it is always the default alt.
-Consequently, when calling snLint for any single-alt/"all" table, calling with no alt (undefined) is the same thing as specifying "all".
+Consequently, when calling snLint for any single-alt/"all" table, calling with no alt is the same thing as specifying "all".
 
 Alt **global-es12** is being added with minor version 3.19.
 This supports global scope scripts with the "Turn on ECMAScript 2021 (ES12) mode" toggle on.
@@ -180,19 +223,15 @@ N.b. as of 2025-12-19 the toggle doesn't work as has no effect on the following 
 ### Supported Now
 Alphabetically.
 If .fieldname is not specified for a table, then the field is "script".
-* cert_audit
-* sysauto_script.script, but not .condition (PRB may apply to all editable .scripts of sysauto_script descendant tables)
-* sys_atf_step_config.step_execution_generator, .description_generator
-* sys_processor
-* sys_script_fix
 
 |Table                          |Alts (default bolded)
 |---                            |---
-|background (pseudo-table)      |**global**, scoped-es5, scoped-es12 [^q] (no latest-override switch on page so can't run globa-es12)
+|background (pseudo-table)      |**global**, scoped-es5, scoped-es12 [^q] (no latest-override switch on page so can't run global-es12)
 |catalog_script_client          |**iso**, noniso
 |catalog_ui_policy.script_true  |**iso**, noniso
 |catalog_ui_policy.script_false |**iso**, noniso
 |cert_audit[^l]                 |**global**, scoped-es5[^a], scoped-es12, global-es12[^m][^n]
+|clone_cleanup_script[^r]       |**global** (the platform ignores the scope and the ES12 toggle of these)
 |ecc_agent_script               |**all**
 |ecc_agent_script_include       |**all**
 |expert_script_client           |**iso**, noniso
@@ -205,15 +244,15 @@ If .fieldname is not specified for a table, then the field is "script".
 |sysauto_script                 |**global**, scoped-es5[^a], scoped-es12[^b], global-es12[^m][^n]
 |sysauto_script.condition[^d]   |**global**, scoped-es5, scoped-es12, global-es12[^n]
 |sysevent_in_email_action[^j]   |**global**, scoped-es5, scoped-es12, global-es12[^n]
-|sysevent_script_action         |**global**, scoped-es5[^a], scoped-es12[^b], global-es12[^n], global-es12[^n]
-|sys_atf_step_config.description_generator[^j] |**global**, global-es12[^m][^n]
+|sysevent_script_action         |**global**, scoped-es5[^a], scoped-es12[^b], global-es12[^n]
+|sys_atf_step_config.description_generator[^j] |**global**
 |sys_atf_step_config.step_execution_generator[^j] |**global**, scoped-es5, scoped-es12, global-es12[^m][^n]
 |sys_processor                  |**global**, scoped-es5[^a], scoped-es12[^b], global-es12[^m][^n]
-|sys_script                     |**global**, scoped-es5[^a], scoped-es12[^b], global-es12[^n], global-es12[^n]
-|sys_script.condition[^d]       |**global**, scoped-es5, scoped-es12, global-es12[^n], global-es12[^n]
+|sys_script                     |**global**, scoped-es5[^a], scoped-es12[^b], global-es12[^n]
+|sys_script.condition[^d]       |**global**, scoped-es5, scoped-es12, global-es12[^n]
 |sys_script_client              |**iso**, noniso
-|sys_script_email               |**global**, scoped-es5[^a], scoped-es12[^b], global-es12[^n], global-es12[^n]
-|sys_script_fix                 |**global**, scoped-es5[^a], scoped-es12[^b], global-es12[^n], global-es12[^m][^n]
+|sys_script_email               |**global**, scoped-es5[^a], scoped-es12[^b], global-es12[^n]
+|sys_script_fix                 |**global**, scoped-es5[^a], scoped-es12[^b], global-es12[^m][^n]
 |sys_script_include             |**global**, scoped-es5[^a], scoped-es12[^b], global-es12[^n]
 |sys_script_validator           |**all**
 |sys_security_acl               |**global**, scoped-es5[^a], scoped-es12[^b], global-es12[^n]
@@ -221,20 +260,20 @@ If .fieldname is not specified for a table, then the field is "script".
 |sys_transform_entry            |**global**, scoped-es5[^a], scoped-es12[^b], global-es12[^n]
 |sys_transform_map              |**global**, scoped-es5[^a], scoped-es12[^b], global-es12[^n]
 |sys_transform_script           |**global**, scoped-es5[^a], scoped-es12[^b], global-es12[^n]
-|sys_ui_action.script           |[^a] **global**, scoped-es5, iso, noniso, iso_global, noniso_global, iso_scoped-es5, noniso_scoped-es5, iso_scoped-es12[^b], noniso_scoped-es12, iso_global_es12, noniso_global-es12, global-es12 [^b] [^o] [^p]
+|sys_ui_action.script[^c]       |**global**, scoped-es5[^a], scoped-es12[^b], global-es12[^p], iso, noniso, iso_global[^a], noniso_global[^a], iso_scoped-es5[^a], noniso_scoped-es5[^a], iso_scoped-es12[^b], noniso_scoped-es12[^b], iso_global-es12[^p], noniso_global-es12[^p]
 |sys_ui_action.client_script_v2[^c] |**all**
-|sys_ui_action.condition[^d]    |**global**, scoped-es5, scoped-es12, globa-es12[^n]
+|sys_ui_action.condition[^d]    |**global**, scoped-es5, scoped-es12, global-es12[^n]
 |sys_ui_context_menu[^i]        |**all**  (this is the action_script)
 |sys_ui_page.client_script      |**all**
-|sys_ui_page.processing_script  |**global**, scoped-es5[^a] scoped-es12[^a], globa-es12[^n]
+|sys_ui_page.processing_script  |**global**, scoped-es5[^a], scoped-es12[^b], global-es12[^n]
 |sys_ui_policy.script_true      |**iso**, noniso
 |sys_ui_policy.script_false     |**iso**, noniso
 |sys_ui_script                  |**all**
 |sys_ux_client_script[^e]       |**all**
 |sys_ux_client_script_include[^f]|**all**
-|sys_ux_data_broker_transform[^g]|**global**, scoped-es5, scoped-es12, globa-es12[^n]
+|sys_ux_data_broker_transform[^g]|**global**, scoped-es5, scoped-es12, global-es12[^n]
 |sys_ux_data_broker_scriptlet[^g]|**all**
-|sys_variable_value.value[^k]   |**sin_global**, sss_global, sss_scoped-es5, sss_scoped-es12, sin_scoped-es5, sin_scoped-es12
+|sys_variable_value[^k] (field value) |**sss_global**, sin_global, sss_scoped-es5, sss_scoped-es12, sin_scoped-es5, sin_scoped-es12
 |sys_web_service                |**global**, scoped-es5[^a], scoped-es12[^b], global-es12[^n]
 |sys_ws_operation               |**global**, scoped-es5[^a], scoped-es12[^b], global-es12[^n]
 
@@ -260,13 +299,12 @@ If .fieldname is not specified for a table, then the field is "script".
       N.b. this system will allow you to use this alt for checking (so that if you get some fix
       for the PRB), but OOTB now the scripts will not execute on the platform.
 [^n]: Alt global-es12 added with minor version 3.19.
-[^o]: Due to very complicated situation where a sys_ui_action scripts may be run both client-side
-      and server-side, support of global-es12 for this script type is deferred until I have time to
-      test all of the combinations.
-[^p]: Alts iso_global_es12, noniso_global-es12, global-es12 added for sys_ui_action.scripts with release 3.20.  The last 2 are new alt constants.
-[^q]: Support pseudo-table `background` with release 3.20.
+[^p]: Alts global-es12, iso_global-es12 and noniso_global-es12 added for sys_ui_action.script with
+      minor version 3.20.
+[^q]: Pseudo-table `background` added with minor version 3.20.
+[^r]: clone_cleanup_script table added with minor version 3.21.
 
-The 8 alt variants for the sys_ui_action script are necessary to support the different JavaScript requirements depending on combination of settings:  Action name, Isolate script, Client.
+The 14 alt variants for the sys_ui_action script are necessary to support the different JavaScript requirements depending on combination of settings:  Action name, Isolate script, Client.
 
 ### Planned
 In very rough order of priority
@@ -303,8 +341,8 @@ Note that scriptlet scope of "server" does not include MID scriptlets.
 |legacy-use-this             |error  |all              |Same as OOTB ESLint rule [class-methods-use-this](https://eslint.org/docs/latest/rules/class-methods-use-this) but for pre-ES6
 |log-global-2-args           |error  |server global    |ServiceNow global logging statements should specify source with 2nd parameter
 |log-scoped-varargs          |error  |server scoped*   |ServiceNow scoped logging statements should only have more than one param if using varargs
-|no-arrow-fn                 |error  |sys_ux_data_broker* | Arrow functons not supported in NE data broker scripts regardless of ES level
-|no-backticks                |error  |sys_ux_data_broker_scriptlet | Backticks not supported in these scripts (SN defect IMO)
+|no-arrow-fn[^4]             |error  |sys_ux_data_broker* | Arrow functons not supported in NE data broker scripts regardless of ES level
+|no-backticks[^4]            |error  |sys_ux_data_broker_scriptlet | Backticks not supported in these scripts (SN defect IMO)
 |no-backtick-curlyref[^6]    |error  |sys_ui_script, sp_widget scripts | Templating not supported in backtick strings, to support sys_ui_message substitution[^5]
 |no-boilerplate              |error  |all              |ServiceNow-provided boilerplate comments should be removed when scripts are implemented
 |no-br-current-update        |error  |sys_script       |current.update should usually not be executed in BR scripts
@@ -330,7 +368,7 @@ Note that scriptlet scope of "server" does not include MID scriptlets.
 [^2]: The sn-workaround-iife rule is applied to some specific server tables'
 [^3]: Rule 'single-fn' introduced with minor version 3.3.
 [^4]: Rules 'no-arrow-fn' and 'no-backticks' added with minor version 3.7.
-[^5]: Rule 'no-uiscript-curlref superseded by 'no-backtick-with minor version 3.8.
+[^5]: Rule 'no-uiscript-curlref' superseded by 'no-backtick-curlyref' with minor version 3.8.
 [^6]: Rule 'controller-fn' added with minor version 3.8.
 [^7]: Rule 'controller-fn' added with patch version 3.9.5
 [^8]: Rule 'es5-mode-syntax' added with minor version 3.21.
