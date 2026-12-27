@@ -190,12 +190,12 @@ acceptance suite. It runs the *installed package's* `snLint` as a user would.
 npm test                                       # this repo; 417 pass
 npm run lint                                   # either project: lints its own code, not samples
 npm run setup                                  # test project, after adding samples
-npm test                                       # test project; 454 pass, 296 fail, 1 skipped (*)
+npm test                                       # test project; 454 pass, 304 fail, 1 skipped (*)
 npm run test:contract                          # test project; just the contract suite, 70 s
 npm run baseline                               # test project; 165 of 260 samples differ (*)
 ```
 
-(*) Expected failures on 3.20.3: 281 contract cases tagged `[bug in 3.20.3]`, five `background`
+(*) Expected failures on 3.20.3: 289 contract cases tagged `[bug in 3.20.3]`, five `background`
 tests, seven `clone_cleanup_script` tests, and three for `const`. Any other failure is a regression.
 The "large piped report" case depends on timing, and may pass on 3.20.3 if the computer is busy.
 
@@ -391,8 +391,9 @@ numbers stay the same.
 
 ### Group 5: docs (packet §5D, addendum §3)
 
-- [ ] **17. CLI help:** remove the nonexistent `-T`, correct `eslint-plugin-rc` in messages, and
-  document exit codes and the `-L` subset.
+- [x] **17. CLI help:** remove the nonexistent `-T`, correct `eslint-plugin-rc` in messages, and
+  document exit codes and the `-L` subset. Also corrected: `-v` never had any effect, and the help
+  now says so; pseudo-paths always include the alt. Cases are in `test/contract/help-test.js`.
 - [ ] **18. `doc/README.md`,** then `npm run toc`:
   - Add `clone_cleanup_script` to the "Supported Now" table, with its alt and a footnote giving
     the version, as for other tables.

@@ -39,6 +39,7 @@ const esOverrideProblem = require("./lib/esOverride");
 const { prepareForTable } = require("./lib/preprocess");
 
 const RCFILE = "sneslintrc.json";
+const MODULE = "@admc.com/eslint-plugin-sn";
 const fs = require("fs");
 const path = require("path");
 
@@ -51,12 +52,12 @@ const yargs = require("yargs")(process.argv.slice(2)).
   }).
   strictOptions().
   usage(`SYNTAX:
-$0 [-cdHIqrv] [-t sntbl] [-a scopealt] [-L '(-eslint-swit)'] dir/or/file.js...
+$0 [-cdHIqr] [-t sntbl] [-a scopealt] [-L '(-eslint-swit)'] dir/or/file.js...
   OR
-$0 [-cdHIqrv] -p [-t sntbl] [-a scopealt] [-L '(-...)'] label/path.js < ...
+$0 [-cdHIqr] -p [-t sntbl] [-a scopealt] [-L '(-...)'] label/path.js < ...
   OR
-... | $0 [-cdHIqrv] -p [-t sntbl] [-a scopealt] [-L '(-...)'] label/path.js
-  OR     $0 -h|-s|-g
+... | $0 [-cdHIqr] -p [-t sntbl] [-a scopealt] [-L '(-...)'] label/path.js
+  OR     $0 -h|-s|-g|--version
 
 The most important differences from invoking 'eslint' directly are:
     1. Only config file './sneslintrc.json' is honored.  NOT '.eslintrc.*',
@@ -65,8 +66,8 @@ The most important differences from invoking 'eslint' directly are:
        You can generate it with the -s switch.  No cascading RC files.
     2. We generate a pseudo input file path,
        so if you use overrides in './sneslintrc.json', you must match against
-       pseudo-paths of format 'TABLENAME/BASENAME.js' or
-       'TABLENAME/ALTSCOPE/BASENAME.js'.  Example: "sys_script/global/sane.js"
+       pseudo-paths of format 'TABLENAME/ALTSCOPE/BASENAME.js'.
+       Example: "sys_script/global/sane.js"
        Use -d switch to display the pseudo path.
     3. You can't use any fix or caching features.
 
@@ -89,9 +90,19 @@ is passed to eslint.  (Useful for debugging preprocessing issues).
 Set env variable SN_LINT_RESTRICT_ES_OVERRIDE if any of your instances is older
 than Brazil.  Then alt 'global-es12' is rejected for tables cert_audit,
 sysauto_script and sys_script_fix, because ServiceNow ignored the ES12 toggle of
-their global scripts until then (PRB1971520).`.replace(/ /g, "\u2009")).
+their global scripts until then (PRB1971520).
+
+Exit values:
+    0        All source accepted, or -h, -s, -g or --version succeeded
+    1-250    Source rejected.  The number of rejected files, or with -c or -p
+             the number of findings.  Higher counts are given as 250.
+    251      Syntax error in the command line
+    254      Failure, such as a missing file, an unsupported table, or a
+             configuration error.  The run is incomplete.
+    255      Invalid combination or value of switches, or refusal to overwrite`.
+    replace(/ /g, "\u2009")).
   option("v", {
-      describe: "Verbose.  N.b. may display passwords!",
+      describe: "No effect.  Accepted so that existing commands still work.",
       type: "boolean",
   }).
   option("H", {
@@ -152,7 +163,7 @@ Quote, parenthesize, and comma-delimit all the Lint args like so:  `
   }). */
   option("t", {
       describe:
-        "target Table.  If -t and -T not set then we use the directory name of the specified path",
+        "target Table.  If not set then we use the directory name of the specified path",
       type: "string",
   }).
   alias("help", "h").
@@ -331,7 +342,7 @@ async function main(...params) {
         throw new AppErr(`'${RCFILE}' does not exist or is not a file`);
     const snesExports = require("./exports");
     if (!snesExports || !isPlainObject(snesExports))
-        throw new AppErr("eslint-plugin-rc does not have valid 'exports.js'");
+        throw new AppErr(`${MODULE} does not have valid 'exports.js'`);
     joi.assert(snesExports, joi.object({
         configs: joi.object({
             servicenow: joi.object({
@@ -341,21 +352,21 @@ async function main(...params) {
             }).unknown()
         }).unknown()
     }).unknown(), new AppErr(
-        "eslint-plugin-rc exports.js missing 'configs.servicenow.settings.ootbTables' map"),
+        `${MODULE} exports.js missing 'configs.servicenow.settings.ootbTables' map`),
       { presence: "required" });
     const ootbTables = snesExports.configs.servicenow.settings.ootbTables;
     allTables = {};
     for (const t in ootbTables)
         if (Array.isArray(ootbTables[t])) {
             if (ootbTables[t].length < 1)
-                throw new AppErr("eslint-plugin-rc 'configs.servicenow.settings.ootbTables' "
+                throw new AppErr(`${MODULE} 'configs.servicenow.settings.ootbTables' `
                   + `length ${ootbTables[t].length}`);
             if (ootbTables[t].some(a => typeof a !== "string"))
-                throw new AppErr("eslint-plugin-rc 'configs.servicenow.settings.ootbTables' "
+                throw new AppErr(`${MODULE} 'configs.servicenow.settings.ootbTables' `
                   + "has a non-string element");
             allTables[t] = ootbTables[t];
         } else {
-            throw new AppErr("eslint-plugin-rc 'configs.servicenow.settings.ootbTables' "
+            throw new AppErr(`${MODULE} 'configs.servicenow.settings.ootbTables' `
               + `has unexpected type: ${typeof ootbTables[t]}`);
         }
     try {
