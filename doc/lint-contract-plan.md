@@ -187,7 +187,7 @@ acceptance suite. It runs the *installed package's* `snLint` as a user would.
 **Commands** (Node 24 or 26):
 
 ```bash
-npm test                                       # this repo; 468 pass
+npm test                                       # this repo; 469 pass
 npm run lint                                   # either project: lints its own code, not samples
 npm run setup                                  # test project, after adding samples
 npm test                                       # test project; 454 pass, 304 fail, 1 skipped (*)
@@ -407,7 +407,7 @@ numbers stay the same.
   - Also corrected: default alt of `sys_variable_value`, missing `scoped-es12` for
     `sys_ui_action.script`, footnotes, and a stray copy of the PRB list. `test/readme-test.js`
     now compares the table with the code.
-- [ ] **19. PRB1971520 notice (required)** in `doc/README.md`, replacing the current caveat. The
+- [x] **19. PRB1971520 notice (required)** in `doc/README.md`, replacing the current caveat. The
   owner's test on 2026-12-24 overrides the "scheduled correction" wording in addendum §3.4. Say:
   - The maintainer verified on a Brazil developer instance that the global ES-level override now
     works for `cert_audit`, `sysauto_script` (main Script field) and `sys_script_fix`.

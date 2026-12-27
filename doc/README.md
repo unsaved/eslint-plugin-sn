@@ -209,16 +209,35 @@ These are clearly distinguished by the supported alt value being "all".
 As "all" is the only alt for these tables, it is always the default alt.
 Consequently, when calling snLint for any single-alt/"all" table, calling with no alt is the same thing as specifying "all".
 
-Alt **global-es12** is being added with minor version 3.19.
+Alt **global-es12** was added with minor version 3.19.
 This supports global scope scripts with the "Turn on ECMAScript 2021 (ES12) mode" toggle on.
 Non-global legacy scopes use the scoped-es12 for the same purpose.
 Integration developers can query table sys_es_latest_script to programmatically determine the current setting of the toggle.
-N.b. as of 2025-12-19 the toggle doesn't work as has no effect on the following tables/fields due to PRB1971520, so for now you shouldn't use global-es12 for these scriptlets.
-* cert_audit
-* sysauto_script.script, but not .condition (PRB may apply to all editable .scripts of sysauto_script descendant tables)
-* sys_atf_step_config.step_execution_generator, .description_generator
-* sys_processor
-* sys_script_fix
+
+### PRB1971520: ES12 toggle ignored for some global scripts
+Due to ServiceNow defect PRB1971520, the platform ignores the ES12 toggle of some global scripts,
+and runs them in ES5 mode even if the toggle is on.
+If you lint such a script with alt global-es12, then code that can't run on your instance passes.
+So snLint rejects that alt, with exit value 254, where the toggle doesn't work:
+
+|Table                                         |ES12 toggle of global scripts  |snLint rejects global-es12
+|---                                           |---                            |---
+|cert_audit                                    |Works in Brazil                |If SN_LINT_RESTRICT_ES_OVERRIDE is set
+|sysauto_script (field script)                 |Works in Brazil                |If SN_LINT_RESTRICT_ES_OVERRIDE is set
+|sys_script_fix                                |Works in Brazil                |If SN_LINT_RESTRICT_ES_OVERRIDE is set
+|sys_atf_step_config.step_execution_generator  |Still ignored in Brazil        |Always
+|sys_processor                                 |Still ignored in Brazil        |Always
+
+The maintainer verified these results on a Brazil developer instance in December 2026.
+
+**If any of your instances is older than Brazil**, set environment variable
+SN_LINT_RESTRICT_ES_OVERRIDE to any non-empty value wherever you run snLint.
+Without it, snLint accepts modern code for the first three tables that those instances can't run.
+
+For a script where the toggle doesn't work, use alt global, and write code for ES5 mode.
+
+The defect doesn't affect scripts in other scopes, so alts scoped-es5 and scoped-es12 work for all
+of these tables.  Nor does it affect field sysauto_script.condition.
 
 ### Supported Now
 Alphabetically.
@@ -246,8 +265,8 @@ If .fieldname is not specified for a table, then the field is "script".
 |sysevent_in_email_action[^j]   |**global**, scoped-es5, scoped-es12, global-es12[^n]
 |sysevent_script_action         |**global**, scoped-es5[^a], scoped-es12[^b], global-es12[^n]
 |sys_atf_step_config.description_generator[^j] |**global**
-|sys_atf_step_config.step_execution_generator[^j] |**global**, scoped-es5, scoped-es12, global-es12[^m][^n]
-|sys_processor                  |**global**, scoped-es5[^a], scoped-es12[^b], global-es12[^m][^n]
+|sys_atf_step_config.step_execution_generator[^j] |**global**, scoped-es5, scoped-es12, global-es12[^s][^n]
+|sys_processor                  |**global**, scoped-es5[^a], scoped-es12[^b], global-es12[^s][^n]
 |sys_script                     |**global**, scoped-es5[^a], scoped-es12[^b], global-es12[^n]
 |sys_script.condition[^d]       |**global**, scoped-es5, scoped-es12, global-es12[^n]
 |sys_script_client              |**iso**, noniso
@@ -295,14 +314,15 @@ If .fieldname is not specified for a table, then the field is "script".
       sys_variable_value.value atf_rsss_script-global, atf_rsss_script-es5, atf_rsss_script-es12 
 [^k]: sys_variable_value alts refactored.  Variants now shorter, consistent, general and extensible.  N.b. s* means server-side script, segment "sin" means server-side ATF input field, sss means run-server-side-script ATF input field.
 [^l]: cert_audit table added with minor version 3.17.
-[^m]: This script type does not work as of 2026-01-07 with ES12 mode due to PRB1971520.
-      N.b. this system will allow you to use this alt for checking (so that if you get some fix
-      for the PRB), but OOTB now the scripts will not execute on the platform.
+[^m]: Only for Brazil and later.  Rejected if SN_LINT_RESTRICT_ES_OVERRIDE is set.  See PRB1971520
+      above.
 [^n]: Alt global-es12 added with minor version 3.19.
 [^p]: Alts global-es12, iso_global-es12 and noniso_global-es12 added for sys_ui_action.script with
       minor version 3.20.
 [^q]: Pseudo-table `background` added with minor version 3.20.
 [^r]: clone_cleanup_script table added with minor version 3.21.
+[^s]: Always rejected, since version 3.21, because the platform ignores the toggle.  See PRB1971520
+      above.
 
 The 14 alt variants for the sys_ui_action script are necessary to support the different JavaScript requirements depending on combination of settings:  Action name, Isolate script, Client.
 
