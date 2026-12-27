@@ -11,7 +11,7 @@ scripts have access to the 'gs' object.
 Client scripts run on the SN-compliant ES6+ browsers and have access to 'g_form' and
 other objects.  MID scripts have access to MID SIs.  Client scripts have isolated and non-isolated
 variants which determines accessibilty to 'window', jQuery, et. al.  Besides that, ServiceNow
-global scripts can use const statements despite being ES5.
+ES5 server scripts can use const statements and a few other ES6 features despite being ES5.
 ESLint OOTB can't handle these complexities.
 
 This plugin handles the global-object and rule variants by switching ESLint environments and rules
@@ -41,8 +41,9 @@ See the customize section below for details.
 
 The snLint snlint-wrapper script decouples eslint from filepaths on your system, passing
 pseudo paths TO ESLint.  This allows you to
-1. Code const statements in server and MID scripts.  We transform these ES5 'const' statements
-   to 'var' to satisfy ESLint.
+1. Code const statements, template literals, arrow functions and method shorthand in ES5 server
+   and MID scripts.  ServiceNow's ES5 mode runs these, but ESLint can't parse them as ES5.  Rule
+   es5-mode-syntax prohibits the ES6 features that ES5 mode doesn't run.
 1. Specify _alt_ with -a switch, such as 'scoped' vs. 'global' for ServiceNow app scope;
    or 'iso' vs. 'noniso' for Client Script isolation mode.
    (From scripting perspective app scope doesn't matter for client scripts).
@@ -296,6 +297,7 @@ Note that scriptlet scope of "server" does not include MID scriptlets.
 |Rule                        |Level  |Sciptlet Scope   |Description/justification
 |---                         |---    |---              |---
 |controller-fn[^6]           |error  |all              |ServiceNow and MCE Editor have very idiosyncratic requirements for wp_widget.client_script, including where can use comments and extra whitespace
+|es5-mode-syntax[^8]         |error  |server ES5, MID  |ServiceNow's ES5 mode runs only some ES6 features.  Its const belongs to the entire function, not to a block, and silently keeps its first value, so a const in a loop is wrong after the first iteration.  Only snLint enables this rule by default
 |immediate-iife              |error  |all              |IIFEs must execute immediately
 |invalid-table-alt           |error  |Unsupported      |Invalid table/alt combination
 |legacy-use-this             |error  |all              |Same as OOTB ESLint rule [class-methods-use-this](https://eslint.org/docs/latest/rules/class-methods-use-this) but for pre-ES6
@@ -331,3 +333,4 @@ Note that scriptlet scope of "server" does not include MID scriptlets.
 [^5]: Rule 'no-uiscript-curlref superseded by 'no-backtick-with minor version 3.8.
 [^6]: Rule 'controller-fn' added with minor version 3.8.
 [^7]: Rule 'controller-fn' added with patch version 3.9.5
+[^8]: Rule 'es5-mode-syntax' added with minor version 3.21.

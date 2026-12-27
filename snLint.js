@@ -35,18 +35,9 @@ const strip = require("strip-comments");
 const LintEngine = require("./lib/LintEngine");
 const SourceMap = require("./lib/SourceMap");
 const { parsePassThru, PassThruError } = require("./lib/parsePassThru");
-const { prepareForTable, rewriteModernSyntax } = require("./lib/preprocess");
+const { prepareForTable } = require("./lib/preprocess");
 
 const RCFILE = "sneslintrc.json";
-const NO_PREPROCESS_FILES = [  // In addition to *.client_script
-  "sys_ui_script",
-  "sys_script_validator",
-  "sys_ui_page.processing_script",
-  "sp_widget.link",
-  "sys_ui_context_menu",
-  "sys_variable_value",
-  "sys_ux_data_broker_scriptlet",
-];
 const fs = require("fs");
 const path = require("path");
 
@@ -211,10 +202,6 @@ async function lintFile(file, table, alt, readStdin=false) {
     prepareForTable(map, { table, alt, objName, justCode });
     // The user's file isn't JavaScript, so user must see what the findings are about
     const codeListing = table === "sa_pattern" ? listCode(map) : undefined;
-    if (!(["noniso", "iso", "scoped-es12", "global-es12"].includes(alt) ||
-      alt.includes("es12") && baseName.endsWith("-condition.js") ||
-      table.includes("client_script") || NO_PREPROCESS_FILES.includes(table)))
-        rewriteModernSyntax(map);
     if (process.env.SN_LINT_DUMPCODE)
         console.warn(`Submitting code (between angle brackets):\n<${map.output}>`);
     const { result, isRejected, tooManyWarnings } = await engine.lint(map, pseudoPath, file);

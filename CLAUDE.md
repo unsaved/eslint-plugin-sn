@@ -50,10 +50,10 @@ node snLint.js -g
   rule sets. Also loads `tableSpecifics.json` (and optional `tableSpecifics-local.json`) to
   generate per-table IIFE globals dynamically.
 - **`snLint.js`** — the CLI binary. Accepts SN scriptlet files or directories, preprocesses the
-  code to make ES5-era SN patterns (bare functions, arrow expressions, `const`) parseable by
-  ESLint, constructs a pseudo-path like `tablename/alt/basename.js`, then lints the
-  code in-process with ESLint's `ESLint` class (`lib/LintEngine.js`). Does NOT use `.eslintrc.*`;
-  requires `sneslintrc.json` in the working directory.
+  code to make SN patterns (such as bare functions) parseable by ESLint, constructs a pseudo-path
+  like `tablename/alt/basename.js`, then lints the code in-process with ESLint's `ESLint` class
+  (`lib/LintEngine.js`). Does NOT use `.eslintrc.*`; requires `sneslintrc.json` in the working
+  directory.
 
 ### File path conventions (pseudo-paths)
 
@@ -92,16 +92,20 @@ Each test file corresponds to one rule and uses ESLint's built-in `RuleTester`. 
 named `<rule-name>-test.js`. The `baseName` convention strips `-test.js` from `__filename` to
 derive the rule name and `messageId`.
 
-### Code preprocessing (`snLint.js` `transformCodeForESLint`)
+### ES5 mode (`lib/LintEngine.js`, `rules/es5-mode-syntax.js`)
 
-For `global` and `scoped-es5` server-side scripts, `snLint` transforms code before linting:
-- Replaces `const` with `var` (ES5 compatibility)
-- Replaces backtick strings with `"BACKTICK_REPLACEMENT"` (preserving line count)
-- Converts arrow function syntax to `function` declarations
+ServiceNow's ES5 mode runs a few ES6 features (`const`, template literals, arrow functions, method
+shorthand), but ESLint can't parse any of them as ES5. So wherever the config results in ES5
+(`global`, `scoped-es5` and MID scripts, and custom tables without an ES level), `LintEngine` parses
+as ES6 and enables rule `es5-mode-syntax`. That rule prohibits the ES6 syntax that ES5 mode doesn't
+run, and uses of `const` that go wrong there, because its `const` isn't block-scoped.
 
-Table-specific preprocessing also handles: Angular widget client scripts, UIB `sys_ux_*`
-incomplete function expressions, `sp_widget.link` arrow functions, Script Include class/function
-definitions, and `sa_pattern` NDL format extraction.
+### Code preprocessing (`lib/preprocess.js`)
+
+Table-specific edits, made through a `SourceMap` so that findings have the positions of the user's
+code. They handle: Angular widget client scripts, UIB `sys_ux_*` incomplete function expressions,
+`sp_widget.link` arrow functions, Script Include class/function definitions, and `sa_pattern` NDL
+format extraction.
 
 ---
 

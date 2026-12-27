@@ -162,9 +162,13 @@ const overrides = [
     }, {
         // Combinations where script can be run es5 and es_latest, set modern parser but allow
         // for the legacy statements.
-        files: ["**/sys_ui_action.script/@(noniso|iso)_@(global|scoped-es5)/*.js"],
+        files: ["**/sys_ui_action.script/@(noniso|iso)_@(global|scoped-es5|scoped-es12)/*.js"],
         rules: { "no-var": "off" },
         parserOptions: { ecmaVersion: 2024 }
+    }, {
+        // For scripts that run only in ES5 mode, snLint enables this rule without the option
+        files: ["**/sys_ui_action.script/@(noniso|iso)_@(global|scoped-es5)/*.js"],
+        rules: { "@admc.com/sn/es5-mode-syntax": ["error", { constOnly: true }] },
     }, {
         // Allow multiple forms of logging
         files: ["**/sys_ui_action.script/@(noniso|iso)_*/*.js"],

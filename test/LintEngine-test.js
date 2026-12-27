@@ -15,7 +15,8 @@ describe("LintEngine", () => {
     let dir;
     const newEngine = rules => {
         const configFile = path.join(dir, "rc.json");
-        fs.writeFileSync(configFile, JSON.stringify({ root: true, rules }));
+        fs.writeFileSync(configFile, JSON.stringify(
+          { root: true, parserOptions: { ecmaVersion: 2022 }, rules }));
         return new LintEngine({ configFile, plugin: { rules: {} } });
     };
 

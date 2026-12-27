@@ -187,21 +187,21 @@ acceptance suite. It runs the *installed package's* `snLint` as a user would.
 **Commands** (Node 24 or 26):
 
 ```bash
-npm test                                       # this repo; 320 pass
+npm test                                       # this repo; 414 pass
 npm run lint                                   # either project: lints its own code, not samples
 npm run setup                                  # test project, after adding samples
-npm test                                       # test project; 422 pass, 242 fail, 1 skipped (*)
+npm test                                       # test project; 430 pass, 287 fail, 1 skipped (*)
 npm run test:contract                          # test project; just the contract suite, 70 s
-npm run baseline                               # test project; 138 of 257 samples differ (*)
+npm run baseline                               # test project; 165 of 260 samples differ (*)
 ```
 
-(*) Expected failures on 3.20.3: 230 contract cases tagged `[bug in 3.20.3]`, five `background`
-tests, and seven `clone_cleanup_script` tests. Any other failure is a regression. The "large piped
-report" case depends on timing, and may pass on 3.20.3 if the computer is busy.
+(*) Expected failures on 3.20.3: 272 contract cases tagged `[bug in 3.20.3]`, five `background`
+tests, seven `clone_cleanup_script` tests, and three for `const`. Any other failure is a regression.
+The "large piped report" case depends on timing, and may pass on 3.20.3 if the computer is busy.
 
 To run the contract suite or the baseline compare against this checkout, set `SN_PLUGIN_DIR` to
 its directory. Since task 11 neither shows any failure or difference. The saved baseline is
-of this checkout as of task 15, so 3.20.3 differs from it.
+of this checkout as of task 15a, so 3.20.3 differs from it.
 
 ## 7. Tasks
 
@@ -309,7 +309,7 @@ numbers stay the same.
   Three failing tests already exist in the test project (`good`, `current`, `es6Class`). *Done
   when:* those pass, plus new samples for scoped logging and an invalid `global-es12` alt.
   (Finished 2026-12-26.)
-- [ ] **15a. Replace the `const`, template literal and arrow function substitutions.** ESLint can't
+- [x] **15a. Replace the `const`, template literal and arrow function substitutions.** ESLint can't
   parse these with `ecmaVersion: 5`, and has no setting to allow them, so `snLint` rewrites them to
   ES5. The rewrites cause wrong results:
 
@@ -324,33 +324,45 @@ numbers stay the same.
 
   - [x] a. *Owner:* ran a probe of ES6 syntax in ES5 mode on Australia and Brazil, 2026-12-26.
     Results are below.
-  - [ ] b. New rule, not `no-restricted-syntax`, because a user's own setting for that would replace
+  - [x] b. New rule, not `no-restricted-syntax`, because a user's own setting for that would replace
     ours. Allow what works: `const`, template literals (also tagged), arrow functions, method
     shorthand, regex flag `y`, and `\u{...}` escapes in strings. Reject everything else that ES6
     adds: `let`, `class`, `super`, `new.target`, default and rest params, spread, destructuring,
     `for...of`, generators, shorthand and computed properties, binary and octal literals, regex flag
     `u`, and `\u{...}` in identifiers. ES2016 and later stays a syntax error.
-  - [ ] c. The rule also reports these uses of `const`, which an ES6 parser accepts: declared in a
+  - [x] c. The rule also reports these uses of `const`, which an ES6 parser accepts: declared in a
     loop body, unless in a function inside of that loop (silently keeps the first value, so the
     message says to use `var`); declared in the head of a `for...in` (syntax error); a second
     declaration of the same name anywhere in the function, including in an inner block (syntax
     error); used outside of its block (works, but confusing, and is reported now).
-  - [ ] d. Reassigning a `const` is an error, because ES5 mode silently ignores the new value.
+  - [x] d. Reassigning a `const` is an error, because ES5 mode silently ignores the new value.
     `no-const-assign` does that. Correct the three samples.
-  - [ ] e. Set the ES6 parser level exactly where `rewriteModernSyntax` applies now, then remove
+  - [x] e. Set the ES6 parser level exactly where `rewriteModernSyntax` applies now, then remove
     that function. Keep the table-specific edits. Rule `supports-let` tests the parser level, so
     adapt it or the test project's use of it.
-  - [ ] f. Cases for each kind of syntax and each `const` case, both rejected and allowed. Review
+  - [x] f. Cases for each kind of syntax and each `const` case, both rejected and allowed. Review
     all baseline differences. Update `doc/README.md`, `CLAUDE.md` and the release notes list. The
     notes must say that `const` in a loop and reassigned `const` are new errors.
+
+  Finished 2026-12-26: rule `es5-mode-syntax`. Details that differ from the above, or aren't in it:
+
+  - `lib/LintEngine.js` sets the ES6 level and enables the rule, not `exports.js`, so that custom
+    tables without an ES level, and config files that explicitly specify ES5, still work.
+  - UI Action alts like `iso_global`, which run on both client and server, continue to allow `let`
+    and the like. They get only the `const` checks.
+  - `iso_scoped-es12` and `noniso_scoped-es12` were parsed as ES5. Now they get ES2024.
+  - `no-case-declarations` is off for ES5 mode, because its reason is block scope.
+  - `sys_ui_page.processing_script` and ES5 `sys_variable_value` scripts were never rewritten, so
+    they rejected all ES6 syntax. Now they are like the others. (Owner decision, 2026-12-26.)
+  - MID scripts get the same rule, because the probe gave the same results on a MID Server.
 
   Probe results: an ES5 mode `const` is scoped to the function and set once for each call. Later
   assignments, including the declaration itself in the next pass of a loop, are silently ignored: a
   loop over 0, 1, 2 gave `0,0,0`.
 
-  The plugin supports Australia and later (owner, 2026-12-26). The results on Australia and Brazil
-  are identical. The platform docs call most of the allowed syntax "Not Supported", meaning not
-  validated.
+  The plugin supports Australia and later (owner, 2026-12-26). The results on Australia, Brazil and
+  a MID Server are identical. The platform docs call most of the allowed syntax "Not Supported",
+  meaning not validated.
 
 **Before starting task 16, remind the owner about 16a.** (Owner's request, 2026-12-25.)
 
@@ -420,6 +432,13 @@ numbers stay the same.
   - `-d` output goes to stderr.
   - Some valid scripts that were rejected are now accepted (task 11a).
   - `background` scripts that use `current` without declaring it are rejected.
+  - In ES5 mode scripts, a `const` in a loop and a reassigned `const` are errors (task 15a).
+  - ES5 mode `sys_ui_page.processing_script` and `sys_variable_value` scripts may use `const`,
+    template literals and arrow functions, like other ES5 mode scripts.
+  - ES5 mode scripts may use method shorthand, tagged templates, regex flag `y` and `\u{...}`.
+  - Findings inside template literals are no longer hidden. That includes `no-backtick-curlyref` for
+    `${...}` in ES5 `sp_widget.script`.
+  - Unsupported ES6 syntax is reported by rule `es5-mode-syntax`, not as a parsing error.
   - Reports give the file name as the user specified it, not the `table/alt/name.js` path.
   - Reports no longer mention ESLint's `--fix` switch, which `snLint` doesn't have.
   - The `sa_pattern` code listing has the line numbers of the user's file.

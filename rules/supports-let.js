@@ -33,7 +33,8 @@ const esLintObj = {
     const invert = context.options[0] === "invert";
 
     const ecmaVersion = context.parserOptions && context.parserOptions.ecmaVersion || 5;
-    const supportsLet = ecmaVersion >= 6;
+    // snLint parses scripts for ServiceNow's ES5 mode as ES6, but that mode doesn't support let
+    const supportsLet = ecmaVersion >= 6 && !context.settings.snEs5Mode;
 
     // Effective condition: when should this rule report an error?
     // - Default config (no options): error when let is NOT supported.
