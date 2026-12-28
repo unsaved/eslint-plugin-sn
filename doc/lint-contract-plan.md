@@ -457,11 +457,11 @@ numbers stay the same.
     `sys_atf_step_config.step_execution_generator`, because no ServiceNow release runs those as ES12
     in global scope. With `SN_LINT_RESTRICT_ES_OVERRIDE` set, also for `cert_audit`,
     `sysauto_script` and `sys_script_fix` (task 16).
-- [ ] **22. Publish 3.21.0** (owner authorizes) and tag it `v3.21.0`.
+- [x] **22. Publish 3.21.0** (owner authorizes) and tag it `v3.21.0`. (Published 2026-12-27.)
 - [ ] **22a. Gate 3, and publish the test project** (owner authorizes):
-  - [ ] a. Require `@admc.com/eslint-plugin-sn` `^3.21.0`, and install it from the registry.
-  - [ ] b. `npm run setup`, then all tests on Node 24 and 26, and the baseline.
-  - [ ] c. In its README, say that the cases tagged `[bug in 3.20.3]` must now pass.
+  - [x] a. Require `@admc.com/eslint-plugin-sn` `^3.21.0`, and install it from the registry.
+  - [x] b. `npm run setup`, then all tests on Node 24 and 26, and the baseline.
+  - [x] c. In its README, say that the cases tagged `[bug in 3.20.3]` must now pass.
   - [ ] d. Increment its minor version, 3.16.3 to 3.17.0. Commit, tag, push and publish.
 - [ ] **23. Handback report** (packet §8, addendum §6) in `local/`: evidence, a
   before/after position report, any remaining position limits, versions, exit-code contract, and
