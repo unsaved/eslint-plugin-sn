@@ -1,6 +1,6 @@
 "use strict";
 
-const message = "Use 'now GlideDate().getDisplayValue()' instead of deprecated 'gs.now()'";
+const message = "Use 'new GlideDate().getDisplayValue()' instead of deprecated 'gs.now()'";
 const messageId =  // eslint-disable-next-line prefer-template
   (require("path").basename(__filename).replace(/[.]js$/, "") + "_msg").toUpperCase();
 const esLintObj = {

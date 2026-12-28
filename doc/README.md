@@ -57,6 +57,8 @@ Related module @admc.com/sn-developer provides other conveniences for ServiceNow
 including TinyMCE ESLint configurations and a system to do scriptlet development on your workstation
 rather than using the web editor (TinyMCE).
 
+See "doc/release-notes.md" for what changed in each release, from version 3.21.0.
+
 ## Installation
 To install globally (accessible to all npm projects):
 ```

@@ -182,7 +182,8 @@ acceptance suite. It runs the *installed package's* `snLint` as a user would.
    `npm install --no-save <tarball>`. Don't use the symlink method from its README: it tests
    the checkout, not the package contents, and hits the resolution problem in §4.
 3. **After publishing:** update the test project's dependency to `^3.21.0`, install from the
-   registry, check the resolved version, rerun everything, then commit and version that project.
+   registry, check the resolved version, rerun everything, then commit, version and publish that
+   project. It can't come first: its lock file must name a version that is in the registry.
 
 **Commands** (Node 24 or 26):
 
@@ -423,10 +424,15 @@ numbers stay the same.
 
 ### Group 6: release
 
-- [ ] **21. Gate 2** on the final tarball, on Node 24 and 26, plus a global install into a temporary
+- [x] **21. Gate 2** on the final tarball, on Node 24 and 26, plus a global install into a temporary
   prefix (R26). Review the tarball's file list, and check that it has `lib/SourceMap.js` and the
   PRB1971520 notice (C16, D01).
-- [ ] **21a. Release notes.** Besides the new features, list what may surprise existing users:
+
+  Passed 2026-12-27, with the version set to 3.21.0. On Node 24.21.0 and 26.8.2 each: 469 unit
+  tests, 759 tests in the test project with none skipped, and no baseline differences. The global
+  install works. The tarball omits only development files. If anything other than `doc/` changes
+  before publishing, repeat this.
+- [x] **21a. Release notes** in `doc/release-notes.md`. Besides the new features, list what may surprise existing users:
   - Exit codes per §3, with counts capped at 250.
   - `-L` accepts only the documented subset.
   - `-I` line totals drop for source with `//` comment-only lines, and are 0 for no code.
@@ -451,7 +457,12 @@ numbers stay the same.
     `sys_atf_step_config.step_execution_generator`, because no ServiceNow release runs those as ES12
     in global scope. With `SN_LINT_RESTRICT_ES_OVERRIDE` set, also for `cert_audit`,
     `sysauto_script` and `sys_script_fix` (task 16).
-- [ ] **22. Publish 3.21.0** (owner authorizes), then **gate 3**.
+- [ ] **22. Publish 3.21.0** (owner authorizes) and tag it `v3.21.0`.
+- [ ] **22a. Gate 3, and publish the test project** (owner authorizes):
+  - [ ] a. Require `@admc.com/eslint-plugin-sn` `^3.21.0`, and install it from the registry.
+  - [ ] b. `npm run setup`, then all tests on Node 24 and 26, and the baseline.
+  - [ ] c. In its README, say that the cases tagged `[bug in 3.20.3]` must now pass.
+  - [ ] d. Increment its minor version, 3.16.3 to 3.17.0. Commit, tag, push and publish.
 - [ ] **23. Handback report** (packet §8, addendum §6) in `local/`: evidence, a
   before/after position report, any remaining position limits, versions, exit-code contract, and
   the notes in `local/handback-notes.md`. Say that `sys_module` was withdrawn before any of it was
