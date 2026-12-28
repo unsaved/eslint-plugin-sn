@@ -115,7 +115,8 @@ For all of the Coding Standards I give, use the rules not only when you are prov
 scripts, but for all instructions and examples in your conversational messages.
 
 ## Language-independent Coding Conventions
-- **Line Limit**: Adhere to a 100-character line limit for all files.
+- **Line Limit**: Adhere to a 100-character line limit for all code files (programming code,
+  HTML, JSON, SQL, etc). (Does not apply to freeform text or markdown files).
 - **Indentation** (No tabs):
   - 4 spaces for programming, scripting, and shell languages.
   - 2 spaces for HTML, data formats like JSON, XML, and programming/scripting line continuations.
@@ -137,7 +138,7 @@ scripts, but for all instructions and examples in your conversational messages.
 - **Strings**: Use backtick template literals with `${}` interpolation instead of explicit string
   concatenation.
 - **Strings**: To facilitate usage of multiline backtick strings without needing the string
-  constant lines to make a mess by not being indented with the adjoining code, use function `deden`
+  constant lines to make a mess by not being indented with the adjoining code, use function `dedent`
   from npm module `@admc.com/apputil`.
 - **Strings**: When you need a string constant without line breaks that's longer than 100 line
   length max allows, use a multiline backtick string and function `trimAndJoin` from npm module
@@ -181,7 +182,7 @@ done
   character, use `<<<` per the following example, using `"` when you want variable and expression
   interpolations and `'` otherwise:
 ```bash
-command <<< `A
+command <<< 'A
 code block containing no single-quote
-where you do not want interpolation.`
+where you do not want interpolation.'
 ```
