@@ -1,5 +1,9 @@
 # Release notes for @admc.com/eslint-plugin-sn
 
+## 3.21.1
+- `mergeEslintHtml.js` includes files with exactly 1 error or 1 warning in the totals of the merged
+  report.  Before, it left them out, so the totals were too low.
+
 ## 3.21.0
 This release makes the results of `snLint` reliable for scripts and other tools that call it: exit
 values distinguish rejected source from failed runs, and reports have the file names and positions

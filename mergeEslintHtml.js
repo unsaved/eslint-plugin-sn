@@ -18,8 +18,8 @@ args.forEach((f, i) => {
         foot = ex[3];
         errCount = warnCount = 0;
     }
-    const errEx = /<span>.+?[(].*?(\d+) errors.*?[)]<[/]span>/.exec(ex[1]);
-    const warnEx = /<span>.+?[(].*?(\d+) warnings.*?[)]<[/]span>/.exec(ex[1]);
+    const errEx = /<span>.+?[(].*?(\d+) errors?.*?[)]<[/]span>/.exec(ex[1]);
+    const warnEx = /<span>.+?[(].*?(\d+) warnings?.*?[)]<[/]span>/.exec(ex[1]);
     if (errEx) errCount += parseInt(errEx[1]);
     if (warnEx) warnCount += parseInt(warnEx[1]);
     rows.push(ex[2].replace(/\bdata-group="f-0"/g, `data-group="f-${i}"`).
