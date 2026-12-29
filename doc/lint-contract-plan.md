@@ -466,7 +466,7 @@ numbers stay the same.
   before/after position report, any remaining position limits, versions, exit-code contract, and
   the notes in `local/handback-notes.md`. Say that `sys_module` was withdrawn before any of it was
   implemented.
-- [ ] **24. Restore pseudo-paths in reports** in 3.21.2, for text, HTML, stdin and merged reports, with the corrected positions unchanged. This reverses the file name part of tasks 8, 11 and 18. Then release the test project as 3.17.1.
+- [x] **24. Restore pseudo-paths in reports** in 3.21.2, for text, HTML, stdin and merged reports, with the corrected positions unchanged. This reverses the file name part of tasks 8, 11 and 18. Then release the test project as 3.17.1. (Finished 2026-12-29.)
 
 ## 8. Open items (none block starting)
 
