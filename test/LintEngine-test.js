@@ -27,9 +27,9 @@ describe("LintEngine", () => {
         const map = new SourceMap("var a = 1; bogus()\n");
         map.rewrite(0, 0, ["/* xyz */ "]);
         const { result, isRejected } =
-          await newEngine({ "no-undef": 2, semi: 2 }).lint(map, "x/y/z.js", "my/file.js");
+          await newEngine({ "no-undef": 2, semi: 2 }).lint(map, "x/y/z.js");
         assert.strictEqual(isRejected, true);
-        assert.strictEqual(result.filePath, "my/file.js");
+        assert.strictEqual(result.filePath, "x/y/z.js");
         assert.strictEqual(result.source, "var a = 1; bogus()\n");
         assert.strictEqual(result.errorCount, 2);
         assert.strictEqual(result.fixableErrorCount, 0);
@@ -44,7 +44,7 @@ describe("LintEngine", () => {
     it("omits the end of an approximate position, and orders findings by position", async () => {
         const map = new SourceMap("\nfirst();\nlast();\n");
         map.rewrite(18, 18, ["  generated();\n"], 1);
-        const { result } = await newEngine({ "no-undef": 1 }).lint(map, "x/y/z.js", "z.js");
+        const { result } = await newEngine({ "no-undef": 1 }).lint(map, "x/y/z.js");
         assert.deepStrictEqual(result.messages.map(message => [message.line, message.column,
           "endLine" in message, message.message]), [
             [2, 1, true, "'first' is not defined."],

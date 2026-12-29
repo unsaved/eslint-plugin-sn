@@ -137,8 +137,7 @@ the original → `stylish`/`html` formatter.
 - **Correct once, before formatting,** so text and HTML always agree. Rule, severity, totals and
   exit status don't change. Remove `fix` and `suggestions`, whose ranges refer to preprocessed text.
   Set the result's `source` to the original text.
-- **Names:** reports show the path as the user gave it, or the `-p` label. The pseudo-path is still
-  what ESLint uses to pick configuration, and is still shown by `-d`.
+- **Names:** reports show the pseudo-path, which is also what ESLint uses to pick configuration. Its table and alt are useful to the reader. (Corrected 2026-12-29. In 3.21.0 and 3.21.1 reports showed the path as the user gave it, because of a requirement that has been withdrawn.)
 - **A map inconsistency is an internal error (254),** never a silently wrong position.
 - **Edge cases** (settled by the task 8 cases):
   - A finding that starts exactly where text was only inserted gets that position, with no note.
@@ -467,6 +466,7 @@ numbers stay the same.
   before/after position report, any remaining position limits, versions, exit-code contract, and
   the notes in `local/handback-notes.md`. Say that `sys_module` was withdrawn before any of it was
   implemented.
+- [ ] **24. Restore pseudo-paths in reports** in 3.21.2, for text, HTML, stdin and merged reports, with the corrected positions unchanged. This reverses the file name part of tasks 8, 11 and 18. Then release the test project as 3.17.1.
 
 ## 8. Open items (none block starting)
 

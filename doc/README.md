@@ -111,8 +111,8 @@ case it can greatly reduce mess of larger scriptlets if you use newlines.
 Especially useful to use IIFEs and/or try/catch blocks in condition scriptlets.
 
 ### Reports
-Findings have the file name as you specified it (or the label path if you use the -p switch), and
-the line and column in your own file, even where snLint had to edit the code before linting it.
+Reports identify each input by its pseudopath, like ``sys_script_include/scoped-es12/Testing.js``, so that you can see which table and alt it was linted for. The last part is the name of your file (or of the label if you use the -p switch), without its directory.
+Findings have the line and column in your own file, even where snLint had to edit the code before linting it.
 If a finding is about code that snLint generated or rewrote, then there is no exact position.
 Then the finding has the position of your code that caused the edit, and the message ends with
 ``[approximate position]``.

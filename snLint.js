@@ -223,7 +223,7 @@ async function lintFile(file, table, alt, readStdin=false) {
     const codeListing = table === "sa_pattern" ? listCode(map) : undefined;
     if (process.env.SN_LINT_DUMPCODE)
         console.warn(`Submitting code (between angle brackets):\n<${map.output}>`);
-    const { result, isRejected, tooManyWarnings } = await engine.lint(map, pseudoPath, file);
+    const { result, isRejected, tooManyWarnings } = await engine.lint(map, pseudoPath);
     if (isRejected) fileFailureCount++;
     errorCount += result.errorCount;
     warnCount += result.warningCount;

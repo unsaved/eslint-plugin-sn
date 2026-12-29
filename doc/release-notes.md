@@ -1,5 +1,8 @@
 # Release notes for @admc.com/eslint-plugin-sn
 
+## 3.21.2
+- Reports identify each input by its pseudopath again, like `sys_script_include/scoped-es12/Testing.js`, as they did before 3.21.0. Versions 3.21.0 and 3.21.1 gave the file name as you specified it, which didn't show the table and alt. This applies to text, HTML and merged reports, and to stdin input. Lines and columns are still those of your own file.
+
 ## 3.21.1
 - `mergeEslintHtml.js` includes files with exactly 1 error or 1 warning in the totals of the merged
   report.  Before, it left them out, so the totals were too low.
@@ -19,9 +22,8 @@ It still uses ESLint 8.
 
 ### New
 - Table `clone_cleanup_script` is supported, with the single alt `global`.
-- Reports give the file name as you specified it, and the line and column in your own file.  Before,
-  they gave the internal `table/alt/name.js` path, and some positions were wrong because `snLint`
-  edits code before linting it.  If a finding has no exact position, then its message ends with
+- Reports give the file name as you specified it (reverted in 3.21.2), and the line and column in
+  your own file.  Before, some positions were wrong because `snLint` edits code before linting it.  If a finding has no exact position, then its message ends with
   `[approximate position]`.
 - Rule `es5-mode-syntax` checks scripts that run in ES5 mode for what the platform really supports.
   See "ES5 mode" below.
